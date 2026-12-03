@@ -99,9 +99,7 @@ npx wrangler login
 npx wrangler d1 create baby-album
 ```
 
-출력에 나오는 `database_id`를 `wrangler.toml`의 `database_id`에 붙여 넣고 그 변경을 커밋합니다. 대시보드에서 만들어도 됩니다. 이름도 `baby-album`입니다.
-
-로컬 개발은 ID가 `00000000-0000-0000-0000-000000000000`이어도 됩니다. 원격 배포 전에는 반드시 실제 ID로 바꿉니다. 아니면 마이그레이션 단계가 실패합니다.
+이름은 `baby-album`이고, `wrangler.toml`의 `database_id`는 `2ab85bf7-a71d-4b5d-8b59-a0b80cddd013`입니다. 데이터베이스를 다시 만들면 이 값도 같이 바꿉니다.
 
 ### 3. Pages 프로젝트
 
@@ -140,7 +138,7 @@ npx wrangler d1 create baby-album
 
 ### 6. 배포
 
-`wrangler.toml`의 `database_id`를 실제 값으로 바꾼 커밋을 `main`에 넣으면 Actions가 다음을 합니다.
+`main`에 푸시하면 Actions가 다음을 합니다.
 
 1. `dotnet publish` (Release, .NET 9)
 2. `wrangler d1 migrations apply baby-album --remote`
@@ -157,7 +155,7 @@ npx wrangler d1 create baby-album
 
 1. Cloudflare 계정을 만듭니다.
 2. R2 버킷 `baby-album`을 만듭니다. 공개 액세스는 끄고 둡니다.
-3. D1 데이터베이스 `baby-album`을 만들고, `database_id`를 `wrangler.toml`에 넣은 뒤 커밋합니다.
+3. D1 데이터베이스 `baby-album`(`2ab85bf7-a71d-4b5d-8b59-a0b80cddd013`)은 만들어 두었고, `wrangler.toml`에 들어 있습니다.
 4. API 토큰을 만들고 GitHub 시크릿 `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`를 넣습니다.
 5. 가족 암호를 GitHub 시크릿 `FAMILY_ACCESS_CODE`로 넣습니다. 영문과 숫자, 기호만 됩니다.
 6. 그 커밋을 `main`에 머지하고, Actions가 끝날 때까지 봅니다.

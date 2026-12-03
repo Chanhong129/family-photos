@@ -1,6 +1,5 @@
 # 아기 사진첩 — Cloudflare Pages + D1 + R2
-# 로컬 개발은 database_id 가 가짜여도 동작합니다.
-# 배포 전에 아래 database_id 를 `wrangler d1 create baby-album` 결과로 바꾸세요.
+# database_id 는 D1 baby-album 입니다. 데이터베이스를 다시 만들면 이 값도 바꿉니다.
 name = "baby-album"
 compatibility_date = "2025-12-01"
 pages_build_output_dir = ".artifacts/publish/wwwroot"
@@ -17,7 +16,7 @@ APP_NAME = "아기 사진첩"
 [[d1_databases]]
 binding = "DB"
 database_name = "baby-album"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "2ab85bf7-a71d-4b5d-8b59-a0b80cddd013"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
