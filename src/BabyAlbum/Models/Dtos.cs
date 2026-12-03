@@ -1,0 +1,109 @@
+namespace BabyAlbum.Models;
+
+public sealed class AppConfig
+{
+    public bool AccessCodeRequired { get; set; } = true;
+    public bool GoogleLoginEnabled { get; set; }
+    public long StorageLimitBytes { get; set; }
+    public string BirthDate { get; set; } = "2026-08-14";
+    public string AppName { get; set; } = "아기 사진첩";
+}
+
+public sealed class PhotoDto
+{
+    public string Id { get; set; } = "";
+    public string MediaKind { get; set; } = "photo";
+    public string UploaderName { get; set; } = "";
+    public string UploadedAt { get; set; } = "";
+    public string? TakenAt { get; set; }
+    public string TakenDate { get; set; } = "";
+    public string? Memo { get; set; }
+    public int? Width { get; set; }
+    public int? Height { get; set; }
+    public int LikeCount { get; set; }
+    public int CommentCount { get; set; }
+    public bool LikedByMe { get; set; }
+    public bool HasOriginal { get; set; }
+    public bool DisplayPruned { get; set; }
+    public bool HasDisplay { get; set; }
+    public bool HasThumb { get; set; }
+}
+
+public sealed class PhotoPage
+{
+    public List<PhotoDto> Items { get; set; } = [];
+    public string? NextCursor { get; set; }
+}
+
+public sealed class CalendarDayDto
+{
+    public string Date { get; set; } = "";
+    public int Count { get; set; }
+    public string? ThumbPhotoId { get; set; }
+}
+
+public sealed class CalendarMonthDto
+{
+    public string Month { get; set; } = "";
+    public List<CalendarDayDto> Days { get; set; } = [];
+}
+
+public sealed class CommentDto
+{
+    public string Id { get; set; } = "";
+    public string PhotoId { get; set; } = "";
+    public string AuthorName { get; set; } = "";
+    public string Body { get; set; } = "";
+    public string CreatedAt { get; set; } = "";
+}
+
+public sealed class CommentPage
+{
+    public List<CommentDto> Items { get; set; } = [];
+}
+
+public sealed class LikeResult
+{
+    public bool Liked { get; set; }
+    public int LikeCount { get; set; }
+}
+
+public sealed class StorageInfo
+{
+    public long DisplayBytes { get; set; }
+    public long ActiveDisplayBytes { get; set; }
+    public long ThumbBytes { get; set; }
+    public long OriginalBytes { get; set; }
+    public long LimitBytes { get; set; }
+    public int PrunedCount { get; set; }
+    public int PhotoCount { get; set; }
+    public int PrunedJustNow { get; set; }
+}
+
+public sealed class LogItem
+{
+    public string Id { get; set; } = "";
+    public string? PhotoId { get; set; }
+    public string UploaderName { get; set; } = "";
+    public string Action { get; set; } = "";
+    public string? Detail { get; set; }
+    public string CreatedAt { get; set; } = "";
+    public bool HasThumb { get; set; }
+    public string? TakenDate { get; set; }
+}
+
+public sealed class LogPage
+{
+    public List<LogItem> Items { get; set; } = [];
+    public string? NextCursor { get; set; }
+}
+
+public sealed class ApiError
+{
+    public string? Error { get; set; }
+}
+
+public sealed class ApiException : Exception
+{
+    public ApiException(string message) : base(message) { }
+}

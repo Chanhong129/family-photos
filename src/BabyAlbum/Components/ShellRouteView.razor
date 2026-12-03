@@ -1,0 +1,43 @@
+@inject LocalSettings Settings
+@inject NavigationManager Nav
+@implements IDisposable
+
+@if (_target is null)
+{
+    <RouteView RouteData="RouteData" DefaultLayout="@typeof(MainLayout)" />
+}
+else
+{
+    <Redirect To="@_target" />
+}
+
+@code {
+    [Parameter, EditorRequired] public RouteData RouteData { get; set; } = default!;
+    private string? _target;
+
+    protected override void OnInitialized() => Settings.Changed += OnChanged;
+
+    protected override void OnParametersSet() => _target = RedirectTarget();
+
+    private void OnChanged()
+    {
+        _target = RedirectTarget();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private string? RedirectTarget()
+    {
+        var page = RouteData.PageType;
+        var intro = page == typeof(Pages.Intro);
+        var login = page == typeof(Pages.Login);
+        var authed = Settings.Unlocked || !Settings.AccessCodeRequired;
+
+        if (!Settings.IntroSeen && !intro) return "/intro";
+        if (Settings.IntroSeen && Settings.AccessCodeRequired && !Settings.Unlocked && !login) return "/login";
+        if (Settings.IntroSeen && intro) return authed ? "/" : "/login";
+        if (authed && login && Settings.IntroSeen) return "/";
+        return null;
+    }
+
+    public void Dispose() => Settings.Changed -= OnChanged;
+}

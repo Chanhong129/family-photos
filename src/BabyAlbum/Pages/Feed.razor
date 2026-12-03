@@ -1,0 +1,163 @@
+@page "/feed"
+@inject PhotoApi Api
+@inject LocalSettings Settings
+@inject ViewerState Viewer
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<PageTitle>피드</PageTitle>
+
+<section class="feed">
+    @if (_error is not null)
+    {
+        <p class="error">@_error</p>
+    }
+    @if (!_loading && _items.Count == 0 && _error is null)
+    {
+        <div class="empty">
+            <h1>아직 사진이 없어요</h1>
+            <p>첫 장을 올리면 여기에 차곡차곡 쌓여요.</p>
+            <a class="btn primary" href="/upload">사진 올리기</a>
+        </div>
+    }
+    @foreach (var photo in _items)
+    {
+        var current = photo;
+        var index = _items.IndexOf(current);
+        <article class="card">
+            <header class="card-top">
+                <span class="avatar" aria-hidden="true">@Formatting.Initial(current.UploaderName)</span>
+                <div>
+                    <strong>@current.UploaderName</strong>
+                    <span class="muted">@Formatting.ShortDay(current.TakenDate)</span>
+                </div>
+            </header>
+            <button type="button" class="card-photo" @onclick="() => Viewer.Open(_items, index)">
+                <AuthImage PhotoId="@current.Id" Variant="display" Alt="@Alt(current)" />
+            </button>
+            <div class="actions">
+                <button type="button" class="@(current.LikedByMe ? "on" : "")" @onclick="() => Like(current)" aria-label="좋아요">
+                    <Icon Name="@(current.LikedByMe ? "heart-on" : "heart")" />
+                </button>
+                <button type="button" @onclick="() => Toggle(current.Id)" aria-label="댓글">
+                    <Icon Name="chat" />
+                </button>
+                <button type="button" class="push" @onclick="() => Download(current)" aria-label="사진 받기">
+                    <Icon Name="download" />
+                </button>
+            </div>
+            <p class="like-line">좋아요 @current.LikeCount</p>
+            @if (!string.IsNullOrWhiteSpace(current.Memo))
+            {
+                <p class="memo"><strong>@current.UploaderName</strong> @current.Memo</p>
+            }
+            @if (current.CommentCount > 0 && _open != current.Id)
+            {
+                <button type="button" class="text-btn" @onclick="() => Toggle(current.Id)">댓글 @current.CommentCount</button>
+            }
+            <CommentPanel PhotoId="@current.Id" Open="@(_open == current.Id)" CountChanged="count => current.CommentCount = count" />
+        </article>
+    }
+    @if (_loading)
+    {
+        <p class="muted center">불러오는 중…</p>
+    }
+    <div @ref="_sentinel" class="sentinel"></div>
+</section>
+
+@code {
+    private readonly List<PhotoDto> _items = [];
+    private ElementReference _sentinel;
+    private DotNetObjectReference<Feed>? _self;
+    private string? _cursor;
+    private bool _hasMore = true;
+    private bool _loading;
+    private string? _error;
+    private string? _open;
+    private bool _observing;
+
+    protected override async Task OnInitializedAsync() => await LoadMore();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_observing || !_hasMore) return;
+        _self ??= DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("babyAlbum.observeSentinel", _sentinel, _self);
+        _observing = true;
+    }
+
+    [JSInvokable]
+    public Task OnVisible() => LoadMore();
+
+    private async Task LoadMore()
+    {
+        if (_loading || !_hasMore) return;
+        _loading = true;
+        try
+        {
+            var page = await Api.ListAsync(null, _cursor, 8);
+            _items.AddRange(page.Items);
+            _cursor = page.NextCursor;
+            _hasMore = page.NextCursor is not null;
+            _error = null;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _hasMore = false;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task Like(PhotoDto photo)
+    {
+        if (string.IsNullOrWhiteSpace(Settings.UploaderName))
+        {
+            Nav.NavigateTo("/settings?need=name");
+            return;
+        }
+        try
+        {
+            var result = await Api.ToggleLikeAsync(photo.Id);
+            photo.LikedByMe = result.Liked;
+            photo.LikeCount = result.LikeCount;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void Toggle(string id) => _open = _open == id ? null : id;
+
+    private async Task Download(PhotoDto photo)
+    {
+        try
+        {
+            await Api.DownloadAsync(photo);
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private static string Alt(PhotoDto photo) =>
+        string.IsNullOrWhiteSpace(photo.Memo) ? Formatting.ShortDay(photo.TakenDate) : photo.Memo!;
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("babyAlbum.unobserve", _sentinel);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        _self?.Dispose();
+    }
+}

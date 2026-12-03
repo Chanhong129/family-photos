@@ -1,0 +1,169 @@
+@page "/"
+@inject PhotoApi Api
+@inject LocalSettings Settings
+@inject NavigationManager Nav
+
+<PageTitle>달력</PageTitle>
+
+<section class="cal" @ontouchstart="TouchStart" @ontouchend="TouchEnd" @onkeydown="OnKey" tabindex="0">
+    <div class="cal-head">
+        <button type="button" class="icon-btn" @onclick="Prev" aria-label="이전 달"><Icon Name="chevron-left" /></button>
+        <div>
+            <h1>@Formatting.MonthTitle(_year, _month)</h1>
+            @if (!IsThisMonth)
+            {
+                <button type="button" class="text-btn" @onclick="ThisMonth">오늘</button>
+            }
+        </div>
+        <button type="button" class="icon-btn" @onclick="Next" aria-label="다음 달"><Icon Name="chevron-right" /></button>
+    </div>
+    <div class="weekdays" aria-hidden="true">
+        @foreach (var name in new[] { "일", "월", "화", "수", "목", "금", "토" })
+        {
+            <span>@name</span>
+        }
+    </div>
+    @if (_error is not null)
+    {
+        <p class="error">@_error</p>
+        <button type="button" class="btn" @onclick="Load">다시 시도</button>
+    }
+    <div class="days @(_loading ? "dim" : "")">
+        @foreach (var cell in _cells)
+        {
+            var iso = cell.Date.ToString("yyyy-MM-dd");
+            _byDate.TryGetValue(iso, out var info);
+            var birth = cell.Date == Settings.BirthDate;
+            var today = cell.Date == _today;
+            if (!cell.InMonth)
+            {
+                <div class="day out @(birth ? "birth" : "")">
+                    <span class="num">@cell.Date.Day</span>
+                </div>
+            }
+            else
+            {
+                <button type="button"
+                        class="day @(today ? "today" : "") @(birth ? "birth" : "") @(info is null ? "empty" : "")"
+                        @onclick="() => OpenDay(iso)"
+                        aria-label="@Aria(cell.Date, info, birth)">
+                    @if (info?.ThumbPhotoId is not null)
+                    {
+                        <AuthImage PhotoId="@info.ThumbPhotoId" Alt="" />
+                    }
+                    <span class="num">@cell.Date.Day</span>
+                    @if (birth)
+                    {
+                        <span class="birth-mark">탄생</span>
+                    }
+                    @if (info is not null && info.Count > 1)
+                    {
+                        <span class="count">@info.Count</span>
+                    }
+                </button>
+            }
+        }
+    </div>
+    @if (!_loading && _error is null && _byDate.Count == 0)
+    {
+        <p class="empty-inline">이 달에는 아직 사진이 없어요.</p>
+    }
+</section>
+
+@code {
+    private int _year;
+    private int _month;
+    private bool _loading = true;
+    private string? _error;
+    private CalendarCell[] _cells = [];
+    private readonly Dictionary<string, CalendarDayDto> _byDate = new();
+    private readonly DateOnly _today = DateOnly.FromDateTime(DateTime.Today);
+    private double _sx;
+    private double _sy;
+    private bool IsThisMonth => _year == _today.Year && _month == _today.Month;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _year = _today.Year;
+        _month = _today.Month;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        _loading = true;
+        _error = null;
+        _cells = AlbumCalendar.Cells(_year, _month);
+        try
+        {
+            var month = await Api.GetMonthAsync(_year, _month);
+            _byDate.Clear();
+            foreach (var day in month.Days) _byDate[day.Date] = day;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _byDate.Clear();
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task Prev()
+    {
+        var cursor = new DateOnly(_year, _month, 1).AddMonths(-1);
+        _year = cursor.Year;
+        _month = cursor.Month;
+        await Load();
+    }
+
+    private async Task Next()
+    {
+        var cursor = new DateOnly(_year, _month, 1).AddMonths(1);
+        _year = cursor.Year;
+        _month = cursor.Month;
+        await Load();
+    }
+
+    private async Task ThisMonth()
+    {
+        _year = _today.Year;
+        _month = _today.Month;
+        await Load();
+    }
+
+    private void OpenDay(string iso) => Nav.NavigateTo($"/day/{iso}");
+
+    private void TouchStart(TouchEventArgs e)
+    {
+        if (e.Touches.Length == 0) return;
+        _sx = e.Touches[0].ClientX;
+        _sy = e.Touches[0].ClientY;
+    }
+
+    private async Task TouchEnd(TouchEventArgs e)
+    {
+        if (e.ChangedTouches.Length == 0) return;
+        var dx = e.ChangedTouches[0].ClientX - _sx;
+        var dy = e.ChangedTouches[0].ClientY - _sy;
+        if (Math.Abs(dx) < 48 || Math.Abs(dx) < Math.Abs(dy)) return;
+        if (dx < 0) await Next();
+        else await Prev();
+    }
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "ArrowLeft") await Prev();
+        else if (e.Key == "ArrowRight") await Next();
+    }
+
+    private static string Aria(DateOnly date, CalendarDayDto? info, bool birth)
+    {
+        var text = $"{date.Month}월 {date.Day}일";
+        if (birth) text += ", 태어난 날";
+        if (info is not null) text += $", 사진 {info.Count}장";
+        return text;
+    }
+}

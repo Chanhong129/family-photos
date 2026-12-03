@@ -1,0 +1,61 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: pages-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Publish Blazor
+        run: |
+          dotnet publish src/BabyAlbum/BabyAlbum.csproj -c Release -o .artifacts/publish
+          find .artifacts/publish/wwwroot -type f \( -name '*.br' -o -name '*.gz' \) -delete
+
+      - name: Install Wrangler
+        run: npm ci
+
+      - name: Apply D1 migrations
+        run: npx wrangler d1 migrations apply baby-album --remote
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Deploy Cloudflare Pages
+        run: npx wrangler pages deploy .artifacts/publish/wwwroot --project-name baby-album --commit-dirty=true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Save family access code
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FAMILY_ACCESS_CODE: ${{ secrets.FAMILY_ACCESS_CODE }}
+        run: |
+          if [ -z "$FAMILY_ACCESS_CODE" ]; then
+            echo "GitHub secret FAMILY_ACCESS_CODE 가 비어 있습니다. Pages 시크릿은 바꾸지 않습니다."
+            echo "비어 있는 암호로는 사이트가 열리지 않습니다. 대시보드나 시크릿으로 넣어 주세요."
+            exit 0
+          fi
+          printf '%s' "$FAMILY_ACCESS_CODE" | npx wrangler pages secret put FAMILY_ACCESS_CODE --project-name baby-album

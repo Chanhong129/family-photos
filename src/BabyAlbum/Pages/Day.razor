@@ -1,0 +1,67 @@
+@page "/day/{Date}"
+@inject PhotoApi Api
+@inject ViewerState Viewer
+
+<PageTitle>그날의 사진</PageTitle>
+
+<section class="day-page">
+    <h1>@Formatting.DayHeading(Date)</h1>
+    @if (_error is not null)
+    {
+        <p class="error">@_error</p>
+    }
+    else if (!_loading && _items.Count == 0)
+    {
+        <div class="empty">
+            <p>이 날의 사진이 없어요.</p>
+            <a class="btn" href="/">달력으로</a>
+        </div>
+    }
+    <div class="day-list">
+        @for (var i = 0; i < _items.Count; i++)
+        {
+            var index = i;
+            var photo = _items[i];
+            <button type="button" class="day-shot" @onclick="() => Viewer.Open(_items, index)">
+                <AuthImage PhotoId="@photo.Id" Variant="display" Alt="@photo.Memo" />
+                <span>
+                    <strong>@photo.UploaderName</strong>
+                    @(string.IsNullOrWhiteSpace(photo.Memo) ? Formatting.Time(photo.TakenAt) : photo.Memo)
+                </span>
+            </button>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter] public string Date { get; set; } = "";
+    private readonly List<PhotoDto> _items = [];
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!DateOnly.TryParse(Date, out _))
+        {
+            _error = "날짜를 알아보지 못했어요.";
+            _loading = false;
+            return;
+        }
+        _loading = true;
+        _error = null;
+        _items.Clear();
+        try
+        {
+            var page = await Api.ListAsync(Date, null, 100, "asc");
+            _items.AddRange(page.Items);
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

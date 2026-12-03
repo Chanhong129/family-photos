@@ -1,0 +1,14 @@
+bin/
+obj/
+.artifacts/
+node_modules/
+.wrangler/
+.dev.vars
+*.user
+.vs/
+.idea/
+publish/
+dist/
+*.log
+.DS_Store
+Thumbs.db

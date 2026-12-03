@@ -1,0 +1,101 @@
+@page "/log"
+@inject PhotoApi Api
+@using System.Text.Json
+
+<PageTitle>올린 기록</PageTitle>
+
+<section class="log">
+    <p class="lead">누가 무엇을 언제 올렸는지, 용량 때문에 표시용 사진을 지운 기록까지 남아요.</p>
+    @if (_error is not null)
+    {
+        <p class="error">@_error</p>
+    }
+    @if (!_loading && _items.Count == 0 && _error is null)
+    {
+        <div class="empty"><p>아직 기록이 없어요.</p></div>
+    }
+    <ul class="log-list">
+        @foreach (var item in _items)
+        {
+            <li>
+                @if (item.HasThumb && item.PhotoId is not null)
+                {
+                    <AuthImage PhotoId="@item.PhotoId" Variant="thumb" Alt="" />
+                }
+                else
+                {
+                    <span class="ph ph-fail"></span>
+                }
+                <div>
+                    <strong>@Describe(item)</strong>
+                    <p class="muted">@Formatting.Time(item.CreatedAt)</p>
+                    @if (MemoOf(item.Detail) is { } memo)
+                    {
+                        <p>@memo</p>
+                    }
+                </div>
+            </li>
+        }
+    </ul>
+    @if (_next is not null)
+    {
+        <button type="button" class="btn" @onclick="More" disabled="@_loading">더 보기</button>
+    }
+</section>
+
+@code {
+    private readonly List<LogItem> _items = [];
+    private string? _next;
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync() => await More();
+
+    private async Task More()
+    {
+        _loading = true;
+        try
+        {
+            var page = await Api.GetLogAsync(_items.Count == 0 ? null : _next);
+            if (_items.Count == 0) _items.Clear();
+            _items.AddRange(page.Items);
+            _next = page.NextCursor;
+            _error = null;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private static string Describe(LogItem item) => item.Action switch
+    {
+        "upload" => $"{item.UploaderName} 님이 사진을 올렸어요",
+        "prune_display" => "용량을 넘어서 오래된 표시용 사진을 정리했어요",
+        "delete" => $"{item.UploaderName} 님이 사진을 지웠어요",
+        _ => item.Action,
+    };
+
+    private static string? MemoOf(string? detail)
+    {
+        if (string.IsNullOrWhiteSpace(detail)) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(detail);
+            if (doc.RootElement.TryGetProperty("memo", out var memo) && memo.ValueKind == JsonValueKind.String)
+            {
+                var text = memo.GetString();
+                return string.IsNullOrWhiteSpace(text) ? null : text;
+            }
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        return null;
+    }
+}

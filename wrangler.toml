@@ -1,0 +1,24 @@
+# 아기 사진첩 — Cloudflare Pages + D1 + R2
+# database_id 는 D1 baby-album 입니다. 데이터베이스를 다시 만들면 이 값도 바꿉니다.
+name = "baby-album"
+compatibility_date = "2025-12-01"
+pages_build_output_dir = ".artifacts/publish/wwwroot"
+
+[vars]
+# "true" 로 바꾸면 가족 암호 검사를 끕니다. 주소만 알면 누구나 볼 수 있게 됩니다.
+ACCESS_CODE_DISABLED = "false"
+# 표시용 사진 합계 한도. 기본 9.5GB. 넘으면 오래된 표시용 파일부터 지웁니다.
+STORAGE_LIMIT_BYTES = "10200547328"
+GOOGLE_LOGIN_ENABLED = "false"
+BIRTH_DATE = "2026-08-14"
+APP_NAME = "아기 사진첩"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "baby-album"
+database_id = "2ab85bf7-a71d-4b5d-8b59-a0b80cddd013"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "baby-album"

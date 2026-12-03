@@ -1,0 +1,90 @@
+@page "/grid"
+@inject PhotoApi Api
+@inject ViewerState Viewer
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<PageTitle>격자</PageTitle>
+
+<section>
+    @if (_error is not null)
+    {
+        <p class="error">@_error</p>
+    }
+    @if (!_loading && _items.Count == 0 && _error is null)
+    {
+        <div class="empty">
+            <h1>아직 사진이 없어요</h1>
+            <a class="btn primary" href="/upload">사진 올리기</a>
+        </div>
+    }
+    <div class="grid">
+        @for (var i = 0; i < _items.Count; i++)
+        {
+            var index = i;
+            var photo = _items[i];
+            <button type="button" @onclick="() => Viewer.Open(_items, index)" aria-label="@Formatting.DayHeading(photo.TakenDate)">
+                <AuthImage PhotoId="@photo.Id" Variant="thumb" Alt="" />
+            </button>
+        }
+    </div>
+    @if (_loading)
+    {
+        <p class="muted center">불러오는 중…</p>
+    }
+    <div @ref="_sentinel" class="sentinel"></div>
+</section>
+
+@code {
+    private readonly List<PhotoDto> _items = [];
+    private ElementReference _sentinel;
+    private DotNetObjectReference<Grid>? _self;
+    private string? _cursor;
+    private bool _hasMore = true;
+    private bool _loading;
+    private bool _observing;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync() => await LoadMore();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_observing || !_hasMore) return;
+        _self ??= DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("babyAlbum.observeSentinel", _sentinel, _self);
+        _observing = true;
+    }
+
+    [JSInvokable]
+    public Task OnVisible() => LoadMore();
+
+    private async Task LoadMore()
+    {
+        if (_loading || !_hasMore) return;
+        _loading = true;
+        try
+        {
+            var page = await Api.ListAsync(null, _cursor, 30);
+            _items.AddRange(page.Items);
+            _cursor = page.NextCursor;
+            _hasMore = page.NextCursor is not null;
+            _error = null;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _hasMore = false;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("babyAlbum.unobserve", _sentinel); }
+        catch (JSDisconnectedException) { }
+        _self?.Dispose();
+    }
+}

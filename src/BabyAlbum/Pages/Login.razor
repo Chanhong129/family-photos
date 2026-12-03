@@ -1,0 +1,93 @@
+@page "/login"
+@layout EmptyLayout
+@inject PhotoApi Api
+@inject LocalSettings Settings
+@inject IExternalSignIn Google
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>가족 암호</PageTitle>
+
+<section class="login">
+    <p class="eyebrow">가족만</p>
+    <h1 class="brand">@Settings.AppName</h1>
+    <p class="login-copy">암호를 입력하면 이 기기에 기억해 둘게요.</p>
+    @if (Settings.ConfigError is not null)
+    {
+        <p class="error">@Settings.ConfigError</p>
+    }
+    <form @onsubmit="Submit" @onsubmit:preventDefault>
+        <label for="code">가족 암호</label>
+        <input id="code" @bind="_code" @bind:event="oninput" autocomplete="current-password" inputmode="text" maxlength="64" placeholder="영문, 숫자, 기호" />
+        @if (_error is not null)
+        {
+            <p class="error">@_error</p>
+        }
+        <button class="btn primary wide" type="submit" disabled="@(_busy || _code.Trim().Length < 4)">들어가기</button>
+    </form>
+    <div class="or">또는</div>
+    <button type="button" class="btn google wide" disabled="@(!Google.IsEnabled)" @onclick="GoogleClick">
+        Google로 계속하기
+        @if (!Google.IsEnabled)
+        {
+            <span class="badge">준비 중</span>
+        }
+    </button>
+    @if (_googleNote is not null)
+    {
+        <p class="muted">@_googleNote</p>
+    }
+</section>
+
+@code {
+    private string _code = "";
+    private string? _error;
+    private string? _googleNote;
+    private bool _busy;
+
+    private async Task Submit()
+    {
+        var code = _code.Trim();
+        if (code.Length < 4 || _busy) return;
+        if (code.Any(ch => ch < 0x21 || ch > 0x7E))
+        {
+            _error = "암호는 영문, 숫자, 기호만 사용할 수 있어요.";
+            return;
+        }
+        _busy = true;
+        _error = null;
+        try
+        {
+            var (ok, error) = await Api.VerifyAsync(code);
+            if (!ok)
+            {
+                _error = error;
+                return;
+            }
+            Settings.RememberCode(code);
+            await JS.InvokeVoidAsync("babyAlbum.saveCode", code);
+            Nav.NavigateTo("/");
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task GoogleClick()
+    {
+        if (!Google.IsEnabled) return;
+        try
+        {
+            await Google.SignInAsync();
+        }
+        catch (NotSupportedException)
+        {
+            _googleNote = "Google 로그인은 아직 연결되지 않았어요. FeatureFlags.cs 를 참고해 주세요.";
+        }
+    }
+}

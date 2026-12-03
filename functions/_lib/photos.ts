@@ -1,0 +1,85 @@
+import { encodeCursor, isId } from "./http";
+import type { Env, PhotoRow } from "./types";
+
+export function toPhoto(row: PhotoRow) {
+  return {
+    id: row.id,
+    mediaKind: row.media_kind,
+    uploaderName: row.uploader_name,
+    uploadedAt: row.uploaded_at,
+    takenAt: row.taken_at,
+    takenDate: row.taken_date,
+    memo: row.memo?.trim() ? row.memo : null,
+    width: row.width,
+    height: row.height,
+    likeCount: Number(row.like_count ?? 0),
+    commentCount: Number(row.comment_count ?? 0),
+    likedByMe: Number(row.liked_by_me ?? 0) === 1,
+    hasOriginal: Boolean(row.original_key),
+    displayPruned: Boolean(row.display_pruned_at),
+    hasDisplay: Boolean(row.display_key),
+    hasThumb: Boolean(row.thumb_key),
+  };
+}
+
+const columns = `
+  p.id, p.media_kind, p.status, p.uploader_name, p.uploaded_at, p.taken_at, p.taken_date,
+  p.memo, p.display_key, p.thumb_key, p.original_key, p.display_bytes, p.thumb_bytes,
+  p.original_bytes, p.width, p.height, p.display_content_type, p.thumb_content_type,
+  p.original_content_type, p.display_pruned_at,
+  (SELECT COUNT(*) FROM likes l WHERE l.photo_id = p.id) AS like_count,
+  (SELECT COUNT(*) FROM comments c WHERE c.photo_id = p.id) AS comment_count,
+  CASE WHEN EXISTS (
+    SELECT 1 FROM likes l WHERE l.photo_id = p.id AND l.liker_name = ?1
+  ) THEN 1 ELSE 0 END AS liked_by_me
+`;
+
+export async function getPhoto(env: Env, id: string): Promise<PhotoRow | null> {
+  if (!isId(id)) return null;
+  return env.DB.prepare(`SELECT * FROM photos WHERE id = ?`).bind(id).first<PhotoRow>();
+}
+
+export async function listPhotos(
+  env: Env,
+  options: {
+    liker: string;
+    date: string | null;
+    order: "asc" | "desc";
+    cursor: { a: string; b: string } | null;
+    limit: number;
+  },
+): Promise<{ items: ReturnType<typeof toPhoto>[]; nextCursor: string | null }> {
+  const cmp = options.order === "asc" ? ">" : "<";
+  const dir = options.order === "asc" ? "ASC" : "DESC";
+  const sql = `
+    SELECT ${columns}
+    FROM photos p
+    WHERE p.status = 'ready'
+      AND (?2 IS NULL OR p.taken_date = ?2)
+      AND (
+        ?3 IS NULL
+        OR p.taken_at ${cmp} ?3
+        OR (p.taken_at = ?3 AND p.id ${cmp} ?4)
+      )
+    ORDER BY p.taken_at ${dir}, p.id ${dir}
+    LIMIT ?5
+  `;
+  const cursor = options.cursor && isId(options.cursor.b) ? options.cursor : null;
+  const result = await env.DB.prepare(sql)
+    .bind(
+      options.liker,
+      options.date,
+      cursor?.a ?? null,
+      cursor?.b ?? null,
+      options.limit,
+    )
+    .all<PhotoRow>();
+  const rows = result.results ?? [];
+  const items = rows.map(toPhoto);
+  const last = rows.at(-1);
+  const nextCursor =
+    rows.length === options.limit && last?.taken_at
+      ? encodeCursor(last.taken_at, last.id)
+      : null;
+  return { items, nextCursor };
+}

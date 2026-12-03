@@ -1,0 +1,92 @@
+using System.Text.Json.Serialization;
+using BabyAlbum.Models;
+
+namespace BabyAlbum.Services;
+
+public sealed class BootInfo
+{
+    [JsonPropertyName("theme")] public string Theme { get; set; } = "system";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("code")] public string Code { get; set; } = "";
+    [JsonPropertyName("introSeen")] public bool IntroSeen { get; set; }
+}
+
+public sealed class LocalSettings
+{
+    public string Theme { get; private set; } = "system";
+    public string UploaderName { get; private set; } = "";
+    public string AccessCode { get; private set; } = "";
+    public bool IntroSeen { get; private set; }
+    public bool Unlocked { get; private set; }
+    public bool AccessCodeRequired { get; private set; } = true;
+    public long StorageLimitBytes { get; private set; } = 10_200_547_328;
+    public DateOnly BirthDate { get; private set; } = new(2026, 8, 14);
+    public string AppName { get; private set; } = "아기 사진첩";
+    public string ApiBase { get; set; } = "/";
+    public string? ConfigError { get; private set; }
+
+    public event Action? Changed;
+
+    public void ApplyBoot(BootInfo boot)
+    {
+        Theme = string.IsNullOrWhiteSpace(boot.Theme) ? "system" : boot.Theme;
+        UploaderName = boot.Name?.Trim() ?? "";
+        AccessCode = boot.Code?.Trim() ?? "";
+        IntroSeen = boot.IntroSeen;
+    }
+
+    public void ApplyConfig(AppConfig config)
+    {
+        AccessCodeRequired = config.AccessCodeRequired;
+        if (config.StorageLimitBytes > 0) StorageLimitBytes = config.StorageLimitBytes;
+        if (DateOnly.TryParse(config.BirthDate, out var birth)) BirthDate = birth;
+        if (!string.IsNullOrWhiteSpace(config.AppName)) AppName = config.AppName;
+        if (!AccessCodeRequired) Unlocked = true;
+        ConfigError = null;
+    }
+
+    public void SetConfigError(string message)
+    {
+        ConfigError = message;
+        AccessCodeRequired = true;
+        Unlocked = false;
+    }
+
+    public void RememberCode(string code)
+    {
+        AccessCode = code.Trim();
+        Unlocked = true;
+        ConfigError = null;
+        Changed?.Invoke();
+    }
+
+    public void MarkLocked()
+    {
+        if (!AccessCodeRequired) return;
+        if (!Unlocked && AccessCode.Length == 0) return;
+        AccessCode = "";
+        Unlocked = false;
+        Changed?.Invoke();
+    }
+
+    public void SetUnlocked(bool unlocked) => Unlocked = unlocked;
+
+    public void RememberName(string name)
+    {
+        UploaderName = name.Trim();
+        Changed?.Invoke();
+    }
+
+    public void RememberTheme(string theme)
+    {
+        Theme = theme;
+        Changed?.Invoke();
+    }
+
+    public void RememberIntro()
+    {
+        if (IntroSeen) return;
+        IntroSeen = true;
+        Changed?.Invoke();
+    }
+}
