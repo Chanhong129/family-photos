@@ -21,11 +21,16 @@ export function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+/** Pages 시크릿에 줄바꿈이 붙어도 비교는 같은 암호로 봅니다. */
+export function familyCode(env: Env): string {
+  return (env.FAMILY_ACCESS_CODE ?? "").trim();
+}
+
 export function isAuthorized(request: Request, env: Env): boolean {
   if (!accessRequired(env)) return true;
-  const expected = env.FAMILY_ACCESS_CODE ?? "";
+  const expected = familyCode(env);
   if (!expected || !codeIsValidFormat(expected)) return false;
-  const got = request.headers.get("X-Family-Code") ?? "";
+  const got = (request.headers.get("X-Family-Code") ?? "").trim();
   if (!codeIsValidFormat(got)) return false;
   return timingSafeEqual(got, expected);
 }

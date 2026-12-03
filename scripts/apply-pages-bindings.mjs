@@ -1,5 +1,6 @@
-// wrangler.toml 의 D1/R2 바인딩과 일반 변수를 Pages 프로젝트(production, preview)에 붙입니다.
-// 가족 암호는 시크릿이라 여기 넣지 않습니다. 워크플로가 이 다음에 secret put 으로 넣습니다.
+// wrangler.toml 의 D1/R2 바인딩을 Pages 프로젝트(production, preview)에 붙입니다.
+// env_vars 는 보내지 않습니다. 보내면 FAMILY_ACCESS_CODE 시크릿이 통째로 지워질 수 있습니다.
+// 일반 변수는 wrangler.toml 이 배포 번들에 넣고, 가족 암호는 배포 전에 secret put 으로 넣습니다.
 
 import { readFileSync } from "node:fs";
 
@@ -20,21 +21,9 @@ function quoted(key) {
   return match[1];
 }
 
-function plainVars() {
-  const block = toml.match(/\[vars\]([\s\S]*?)(?:\n\[|$)/);
-  if (!block) return {};
-  const vars = {};
-  for (const line of block[1].split("\n")) {
-    const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*"(.*)"\s*$/);
-    if (match) vars[match[1]] = match[2];
-  }
-  return vars;
-}
-
 const databaseId = quoted("database_id");
 const bucketName = quoted("bucket_name");
 const compatibilityDate = quoted("compatibility_date");
-const vars = plainVars();
 
 const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/pages/projects/${project}`;
 
@@ -61,9 +50,6 @@ function envConfig() {
     compatibility_date: compatibilityDate,
     d1_databases: { DB: { id: databaseId } },
     r2_buckets: { PHOTOS: { name: bucketName } },
-    env_vars: Object.fromEntries(
-      Object.entries(vars).map(([key, value]) => [key, { type: "plain_text", value }]),
-    ),
   };
 }
 

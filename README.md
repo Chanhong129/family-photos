@@ -105,7 +105,7 @@ npx wrangler d1 create baby-album
 
 미리 만들 필요는 없습니다. GitHub Actions가 `wrangler pages project create baby-album --production-branch main`으로 만들고, 이미 있으면 넘어갑니다. GitHub 저장소를 Pages에 직접 연결하지 마세요. Blazor 빌드는 Pages의 기본 빌더가 하지 않고, Actions가 발행한 파일을 올립니다. 연결까지 해 두면 배포가 두 갈래가 됩니다.
 
-바인딩(`DB`, `PHOTOS`)과 일반 변수는 `wrangler.toml`에 있습니다. 워크플로가 배포 전후에 이 설정을 production과 preview에 붙이고, `FAMILY_ACCESS_CODE`는 그 다음 시크릿으로 넣습니다.
+바인딩(`DB`, `PHOTOS`)과 일반 변수는 `wrangler.toml`에 있습니다. 워크플로는 D1과 R2를 프로젝트에 붙인 뒤 `FAMILY_ACCESS_CODE` 시크릿을 넣고, 그 다음 배포합니다. 암호를 배포 후에 넣으면 이미 떠 있는 배포는 그 암호를 보지 못합니다.
 
 ### 4. API 토큰
 
@@ -143,9 +143,10 @@ npx wrangler d1 create baby-album
 1. `dotnet publish` (Release, .NET 9)
 2. Pages 프로젝트 `baby-album`이 없으면 `wrangler pages project create baby-album --production-branch main`으로 만듭니다. 이미 있으면 그 오류는 무시합니다.
 3. `wrangler d1 migrations apply baby-album --remote`
-4. `wrangler.toml`의 D1(`DB`)과 R2(`PHOTOS`) 바인딩, 일반 변수를 production과 preview에 붙입니다.
-5. `wrangler pages deploy`로 업로드합니다. 배포가 바인딩을 덮어쓸 수 있어 한 번 더 붙입니다.
-6. `FAMILY_ACCESS_CODE`가 있으면 production과 preview 시크릿으로 저장합니다.
+4. `wrangler.toml`의 D1(`DB`)과 R2(`PHOTOS`)를 production과 preview에 붙입니다. 가족 암호 시크릿은 이 단계에서 건드리지 않습니다.
+5. `FAMILY_ACCESS_CODE`가 있으면 production과 preview 시크릿으로 저장합니다. 줄바꿈은 붙이지 않습니다.
+6. `wrangler pages deploy`로 업로드합니다. Pages는 배포하는 순간의 시크릿을 그 배포에 넣으므로, 암호는 반드시 배포 전에 있어야 합니다.
+7. 배포가 바인딩을 덮어쓸 수 있어 D1과 R2만 한 번 더 붙입니다.
 
 끝난 뒤 주소는 `https://baby-album.pages.dev` 형태입니다. 액션 로그의 deploy 단계에 나옵니다. 사용자 도메인은 Pages 프로젝트의 Custom domains에서 추가하면 됩니다. 코드 변경은 필요 없습니다.
 
@@ -163,4 +164,4 @@ npx wrangler d1 create baby-album
 6. 그 커밋을 `main`에 머지하고, Actions가 끝날 때까지 봅니다.
 7. 나온 `pages.dev` 주소와 암호를 가족에게 전합니다. 각 사람은 처음 화면 다음의 암호와, 설정에 적을 이름(엄마, 아빠 같은)만 있으면 됩니다.
 
-암호를 바꾸려면 시크릿을 새 값으로 바꾸고 `main`에 빈 커밋을 푸시하거나, 대시보드에서 Pages 시크릿을 수정합니다. 이미 암호를 넣어 둔 기기는 새 암호를 다시 입력해야 합니다. 설정에서 "암호 지우기"를 누르면 그 기기만 풀립니다.
+암호를 바꾸려면 GitHub 시크릿을 새 값으로 바꾼 뒤 `main`에 푸시해 다시 배포해야 합니다. 대시보드에서만 바꾸면 다음 배포 전까지 반영되지 않습니다. 이미 암호를 넣어 둔 기기는 새 암호를 다시 입력해야 합니다. 설정에서 "암호 지우기"를 누르면 그 기기만 풀립니다.
