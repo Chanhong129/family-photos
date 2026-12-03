@@ -103,9 +103,9 @@ npx wrangler d1 create baby-album
 
 ### 3. Pages 프로젝트
 
-미리 만들 필요는 없습니다. 첫 배포가 프로젝트 `baby-album`을 만듭니다. GitHub 저장소를 Pages에 직접 연결하지 마세요. Blazor 빌드는 Pages의 기본 빌더가 하지 않고, GitHub Actions가 발행한 파일을 올립니다. 연결까지 해 두면 배포가 두 갈래가 됩니다.
+미리 만들 필요는 없습니다. GitHub Actions가 `wrangler pages project create baby-album --production-branch main`으로 만들고, 이미 있으면 넘어갑니다. GitHub 저장소를 Pages에 직접 연결하지 마세요. Blazor 빌드는 Pages의 기본 빌더가 하지 않고, Actions가 발행한 파일을 올립니다. 연결까지 해 두면 배포가 두 갈래가 됩니다.
 
-바인딩(`DB`, `PHOTOS`)과 일반 변수는 `wrangler.toml`에 있습니다. `wrangler pages deploy`가 이 설정을 프로젝트에 반영합니다.
+바인딩(`DB`, `PHOTOS`)과 일반 변수는 `wrangler.toml`에 있습니다. 워크플로가 배포 전후에 이 설정을 production과 preview에 붙이고, `FAMILY_ACCESS_CODE`는 그 다음 시크릿으로 넣습니다.
 
 ### 4. API 토큰
 
@@ -141,9 +141,11 @@ npx wrangler d1 create baby-album
 `main`에 푸시하면 Actions가 다음을 합니다.
 
 1. `dotnet publish` (Release, .NET 9)
-2. `wrangler d1 migrations apply baby-album --remote`
-3. `wrangler pages deploy`로 Pages 프로젝트 `baby-album`에 업로드
-4. `FAMILY_ACCESS_CODE`가 있으면 Pages 시크릿으로 저장
+2. Pages 프로젝트 `baby-album`이 없으면 `wrangler pages project create baby-album --production-branch main`으로 만듭니다. 이미 있으면 그 오류는 무시합니다.
+3. `wrangler d1 migrations apply baby-album --remote`
+4. `wrangler.toml`의 D1(`DB`)과 R2(`PHOTOS`) 바인딩, 일반 변수를 production과 preview에 붙입니다.
+5. `wrangler pages deploy`로 업로드합니다. 배포가 바인딩을 덮어쓸 수 있어 한 번 더 붙입니다.
+6. `FAMILY_ACCESS_CODE`가 있으면 production과 preview 시크릿으로 저장합니다.
 
 끝난 뒤 주소는 `https://baby-album.pages.dev` 형태입니다. 액션 로그의 deploy 단계에 나옵니다. 사용자 도메인은 Pages 프로젝트의 Custom domains에서 추가하면 됩니다. 코드 변경은 필요 없습니다.
 
