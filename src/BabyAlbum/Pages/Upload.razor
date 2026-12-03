@@ -1,0 +1,248 @@
+@page "/upload"
+@inject IJSRuntime JS
+@inject LocalSettings Settings
+@implements IAsyncDisposable
+
+<PageTitle>사진 올리기</PageTitle>
+
+<section class="upload">
+    <p class="lead">여러 장을 한 번에 고르거나, 바탕화면에서는 이 칸으로 끌어다 놓으세요. 올리기 전에 긴 변 2,000px, 300KB 안팎으로 줄입니다.</p>
+
+    @if (string.IsNullOrWhiteSpace(Settings.UploaderName))
+    {
+        <label for="who">이 기기의 이름</label>
+        <input id="who" @bind="_name" @bind:event="oninput" maxlength="40" placeholder="엄마, 아빠, 할머니…" />
+    }
+    else
+    {
+        <p class="who-line"><span class="avatar">@Formatting.Initial(Settings.UploaderName)</span> @Settings.UploaderName 님으로 올려요. <a href="/settings">바꾸기</a></p>
+    }
+
+    <div class="drop" @ref="_drop">
+        <Icon Name="plus" />
+        <p>사진을 놓거나 선택하세요</p>
+        <button type="button" class="btn" @onclick="Pick">사진 선택</button>
+        <input @ref="_input" class="sr-only" type="file" accept="image/*,.heic,.heif" multiple />
+    </div>
+
+    <label class="check">
+        <input type="checkbox" @bind="_original" />
+        <span>원본도 함께 보관 <em>용량을 더 써요. 가족 백업이 있으면 끄고 두세요.</em></span>
+    </label>
+
+    @if (_error is not null)
+    {
+        <p class="error">@_error</p>
+    }
+
+    <ul class="queue">
+        @foreach (var item in _items)
+        {
+            <li class="@item.Status">
+                @if (item.PreviewUrl is not null)
+                {
+                    <img src="@item.PreviewUrl" alt="" />
+                }
+                <div>
+                    <strong>@item.Name</strong>
+                    @if (item.Error is not null)
+                    {
+                        <p class="error">@item.Error</p>
+                    }
+                    else
+                    {
+                        <label class="sr-only" for="@($"memo-{item.Id}")">메모</label>
+                        <input id="@($"memo-{item.Id}")" maxlength="140" placeholder="짧은 메모 (선택)" value="@item.Memo" @oninput="e => Memo(item, e)" disabled="@(item.Status != "ready")" />
+                        <input type="date" value="@item.TakenDate" @onchange="e => Date(item, e)" disabled="@(item.Status != "ready")" aria-label="찍은 날짜" />
+                        @if (item.Status == "uploading")
+                        {
+                            <div class="progress" aria-hidden="true"><span style="width:@(item.Progress)%"></span></div>
+                            <p class="muted">올리는 중 @item.Progress%</p>
+                        }
+                        else if (item.Status == "done")
+                        {
+                            <p class="ok">올렸어요</p>
+                        }
+                    }
+                </div>
+                @if (item.Status == "ready")
+                {
+                    <button type="button" class="icon-btn" @onclick="() => Remove(item)" aria-label="목록에서 빼기"><Icon Name="close" /></button>
+                }
+            </li>
+        }
+    </ul>
+
+    <button type="button" class="btn primary wide" @onclick="Start" disabled="@(!CanStart)">
+        @(_running ? "올리는 중…" : $"{ReadyCount}장 올리기")
+    </button>
+    @if (_items.Any(item => item.Status == "done"))
+    {
+        <a class="btn wide" href="/">앨범에서 보기</a>
+    }
+</section>
+
+@code {
+    private readonly List<QueuedFile> _items = [];
+    private ElementReference _drop;
+    private ElementReference _input;
+    private IJSObjectReference? _mod;
+    private DotNetObjectReference<Upload>? _self;
+    private string _name = "";
+    private bool _original;
+    private bool _running;
+    private string? _error;
+    private bool _bound;
+
+    private int ReadyCount => _items.Count(item => item.Status == "ready" && !string.IsNullOrEmpty(item.Id));
+    private bool CanStart => !_running && ReadyCount > 0 && !string.IsNullOrWhiteSpace(NameNow);
+
+    private string NameNow => string.IsNullOrWhiteSpace(Settings.UploaderName) ? _name.Trim() : Settings.UploaderName;
+
+    protected override void OnInitialized() => _name = Settings.UploaderName;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_bound) return;
+        _mod ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/uploader.js");
+        _self ??= DotNetObjectReference.Create(this);
+        await _mod.InvokeVoidAsync("bindDrop", _drop, _self);
+        await _mod.InvokeVoidAsync("bindInput", _input, _self);
+        _bound = true;
+    }
+
+    private async Task Pick()
+    {
+        if (_mod is null) return;
+        await _mod.InvokeVoidAsync("clickInput", _input);
+    }
+
+    [JSInvokable]
+    public Task OnFilesAdded(JsFileItem[] files)
+    {
+        foreach (var file in files)
+        {
+            _items.Add(new QueuedFile
+            {
+                Id = file.Id,
+                Name = file.Name,
+                PreviewUrl = file.PreviewUrl,
+                TakenDate = string.IsNullOrWhiteSpace(file.TakenDate) ? DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd") : file.TakenDate,
+                Error = file.Error,
+                Status = string.IsNullOrEmpty(file.Id) || file.Error is not null ? "error" : "ready",
+            });
+        }
+        return InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public Task OnProgress(string id, int percent)
+    {
+        var item = _items.FirstOrDefault(entry => entry.Id == id);
+        if (item is null) return Task.CompletedTask;
+        item.Progress = percent;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private async Task Memo(QueuedFile item, ChangeEventArgs e)
+    {
+        item.Memo = e.Value?.ToString() ?? "";
+        if (_mod is not null && item.Id is not null)
+            await _mod.InvokeVoidAsync("setMeta", item.Id, item.Memo, item.TakenDate);
+    }
+
+    private async Task Date(QueuedFile item, ChangeEventArgs e)
+    {
+        item.TakenDate = e.Value?.ToString() ?? item.TakenDate;
+        if (_mod is not null && item.Id is not null)
+            await _mod.InvokeVoidAsync("setMeta", item.Id, item.Memo, item.TakenDate);
+    }
+
+    private async Task Remove(QueuedFile item)
+    {
+        _items.Remove(item);
+        if (_mod is not null && item.Id is not null)
+            await _mod.InvokeVoidAsync("removeFile", item.Id);
+    }
+
+    private async Task Start()
+    {
+        if (!CanStart || _mod is null || _self is null) return;
+        if (string.IsNullOrWhiteSpace(Settings.UploaderName))
+        {
+            Settings.RememberName(NameNow);
+            await JS.InvokeVoidAsync("babyAlbum.saveName", Settings.UploaderName);
+        }
+        _running = true;
+        _error = null;
+        foreach (var item in _items.Where(entry => entry.Status == "ready" && entry.Id is not null).ToList())
+        {
+            item.Status = "uploading";
+            item.Progress = 0;
+            StateHasChanged();
+            try
+            {
+                var result = await _mod.InvokeAsync<JsUploadResult>(
+                    "uploadOne", item.Id, Settings.ApiBase, Settings.AccessCode, Settings.UploaderName, _original, _self);
+                if (result.Ok)
+                {
+                    item.Status = "done";
+                    item.Progress = 100;
+                }
+                else
+                {
+                    item.Status = "error";
+                    item.Error = result.Error ?? "올리지 못했어요.";
+                }
+            }
+            catch (JSException ex)
+            {
+                item.Status = "error";
+                item.Error = ex.Message;
+            }
+        }
+        _running = false;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_mod is not null)
+        {
+            try
+            {
+                await _mod.InvokeVoidAsync("unbindDrop", _drop);
+                await _mod.InvokeVoidAsync("unbindInput", _input);
+                await _mod.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { }
+        }
+        _self?.Dispose();
+    }
+
+    public sealed class QueuedFile
+    {
+        public string? Id { get; set; }
+        public string Name { get; set; } = "";
+        public string? PreviewUrl { get; set; }
+        public string? TakenDate { get; set; }
+        public string Memo { get; set; } = "";
+        public string? Error { get; set; }
+        public string Status { get; set; } = "ready";
+        public int Progress { get; set; }
+    }
+
+    public sealed class JsFileItem
+    {
+        public string? Id { get; set; }
+        public string Name { get; set; } = "";
+        public string? PreviewUrl { get; set; }
+        public string? TakenDate { get; set; }
+        public string? Error { get; set; }
+    }
+
+    public sealed class JsUploadResult
+    {
+        public bool Ok { get; set; }
+        public string? Error { get; set; }
+    }
+}

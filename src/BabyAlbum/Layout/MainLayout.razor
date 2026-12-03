@@ -1,0 +1,139 @@
+﻿@inherits LayoutComponentBase
+@implements IDisposable
+@inject NavigationManager Nav
+@inject LocalSettings Settings
+@inject ViewerState Viewer
+@inject IJSRuntime JS
+
+<div class="shell">
+    <header class="topbar">
+        <div class="topbar-inner">
+            @if (ShowBack)
+            {
+                <button type="button" class="icon-btn" @onclick="Back" aria-label="뒤로">
+                    <Icon Name="back" />
+                </button>
+            }
+            else
+            {
+                <button type="button" class="icon-btn" @onclick="OpenDrawer" aria-label="메뉴">
+                    <Icon Name="menu" />
+                </button>
+            }
+            <div class="top-title">
+                <strong>@Title</strong>
+                @if (ShowAge)
+                {
+                    <span>@AgeText.Format(Settings.BirthDate, DateOnly.FromDateTime(DateTime.Today))</span>
+                }
+            </div>
+            @if (ShowUpload)
+            {
+                <a class="icon-btn" href="/upload" aria-label="사진 올리기">
+                    <Icon Name="plus" />
+                </a>
+            }
+            else
+            {
+                <span></span>
+            }
+        </div>
+    </header>
+
+    @if (_drawer)
+    {
+        <div class="scrim" @onclick="CloseDrawer"></div>
+        <aside class="drawer" aria-label="메뉴">
+            <p class="brand">@Settings.AppName</p>
+            <p class="muted drawer-who">
+                @(string.IsNullOrWhiteSpace(Settings.UploaderName) ? "이 기기의 이름이 아직 없어요" : Settings.UploaderName)
+            </p>
+            <nav>
+                <NavLink href="/" Match="NavLinkMatch.All" @onclick="CloseDrawer"><Icon Name="calendar" /> 앨범</NavLink>
+                <NavLink href="/upload" @onclick="CloseDrawer"><Icon Name="plus" /> 사진 올리기</NavLink>
+                <NavLink href="/log" @onclick="CloseDrawer"><Icon Name="list" /> 올린 기록</NavLink>
+                <NavLink href="/settings" @onclick="CloseDrawer"><Icon Name="settings" /> 설정</NavLink>
+            </nav>
+            <p class="drawer-foot">광고 없이, 가족만.</p>
+        </aside>
+    }
+
+    <main class="main @(ShowTabs ? "with-tabs" : "")">
+        @Body
+    </main>
+
+    @if (ShowTabs)
+    {
+        <nav class="bottomnav" aria-label="보기">
+            <div class="bottomnav-inner">
+                <NavLink href="/" Match="NavLinkMatch.All">
+                    <Icon Name="calendar" />
+                    <span>달력</span>
+                </NavLink>
+                <NavLink href="/feed">
+                    <Icon Name="feed" />
+                    <span>피드</span>
+                </NavLink>
+                <NavLink href="/grid">
+                    <Icon Name="grid" />
+                    <span>격자</span>
+                </NavLink>
+            </div>
+        </nav>
+    }
+
+    <PhotoViewer />
+</div>
+
+@code {
+    private bool _drawer;
+    private string Rel => "/" + Nav.ToBaseRelativePath(Nav.Uri).Trim('/');
+    private bool ShowTabs => Rel is "/" or "/feed" or "/grid";
+    private bool ShowBack => !ShowTabs;
+    private bool ShowUpload => ShowTabs || Rel.StartsWith("/day");
+    private bool ShowAge => ShowTabs;
+
+    private string Title => Rel switch
+    {
+        "/" or "/feed" or "/grid" => Settings.AppName,
+        "/upload" => "사진 올리기",
+        "/log" => "올린 기록",
+        "/settings" => "설정",
+        _ when Rel.StartsWith("/day") => "그날의 사진",
+        _ => Settings.AppName,
+    };
+
+    protected override void OnInitialized()
+    {
+        Nav.LocationChanged += OnChanged;
+        Settings.Changed += OnChanged;
+        Viewer.Changed += OnChanged;
+    }
+
+    private void OnChanged(object? sender, LocationChangedEventArgs e) => OnChanged();
+
+    private void OnChanged()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            if (Viewer.IsOpen || _drawer)
+                await JS.InvokeVoidAsync("babyAlbum.setScrollLock", true);
+            else
+                await JS.InvokeVoidAsync("babyAlbum.setScrollLock", false);
+            StateHasChanged();
+        });
+    }
+
+    private void OpenDrawer() => _drawer = true;
+
+    private void CloseDrawer() => _drawer = false;
+
+    private async Task Back() => await JS.InvokeVoidAsync("babyAlbum.back");
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnChanged;
+        Settings.Changed -= OnChanged;
+        Viewer.Changed -= OnChanged;
+    }
+}

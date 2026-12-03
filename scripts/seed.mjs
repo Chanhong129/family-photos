@@ -1,0 +1,142 @@
+import { readFileSync } from "node:fs";
+import { encodePng } from "./png.mjs";
+
+const base = (process.env.API_BASE || "http://127.0.0.1:8788").replace(/\/$/, "");
+
+function devCode() {
+  if (process.env.FAMILY_ACCESS_CODE) return process.env.FAMILY_ACCESS_CODE;
+  try {
+    const text = readFileSync(".dev.vars", "utf8");
+    const line = text.split("\n").find((row) => row.startsWith("FAMILY_ACCESS_CODE="));
+    return line?.slice("FAMILY_ACCESS_CODE=".length).trim();
+  } catch {
+    return "demo-family";
+  }
+}
+
+const code = devCode();
+const headers = { "X-Family-Code": code };
+
+const photos = [
+  ["2026-08-14", 9, "아빠", "태어난 날. 안녕, 우리 딸.", 0],
+  ["2026-08-14", 11, "엄마", "첫 얼굴", 1],
+  ["2026-08-16", 15, "할머니", "손주 첫 만남", 2],
+  ["2026-08-20", 13, "엄마", "집에서 낮잠", 3],
+  ["2026-09-02", 10, "아빠", "첫 외출", 4],
+  ["2026-09-18", 16, "엄마", "배냇짓", 5],
+  ["2026-10-03", 11, "할머니", "가을 빛", 1],
+  ["2026-10-22", 14, "아빠", "웅크린 손", 2],
+  ["2026-11-05", 9, "엄마", "뒤집기 연습", 3],
+  ["2026-11-21", 18, "아빠", "백일 전날", 4],
+  ["2026-11-22", 12, "엄마", "백일", 0],
+  ["2026-11-22", 13, "할머니", "백일상 앞", 5],
+  ["2026-12-01", 15, "엄마", "겨울 옷", 2],
+  ["2026-12-03", 10, "아빠", "오늘", 4],
+];
+
+const palettes = [
+  [[244, 196, 170], [168, 72, 58]],
+  [[232, 214, 190], [92, 118, 104]],
+  [[250, 228, 206], [120, 78, 64]],
+  [[236, 220, 196], [70, 92, 120]],
+  [[248, 206, 186], [176, 104, 72]],
+  [[226, 210, 188], [140, 92, 110]],
+];
+
+function paint(w, h, seed) {
+  const [c0, c1] = palettes[seed % palettes.length];
+  return (x, y) => {
+    const t = y / h;
+    const n = Math.sin(x * 0.02 + seed) * Math.cos(y * 0.015 + seed) * 14;
+    let r = c0[0] * (1 - t) + c1[0] * t + n;
+    let g = c0[1] * (1 - t) + c1[1] * t + n * 0.4;
+    let b = c0[2] * (1 - t) + c1[2] * t;
+    const cx = w * (0.38 + (seed % 3) * 0.08);
+    const cy = h * 0.42;
+    const dx = (x - cx) / w;
+    const dy = (y - cy) / h;
+    if (dx * dx + dy * dy < 0.045) {
+      r = r * 0.55 + 250 * 0.45;
+      g = g * 0.55 + 236 * 0.45;
+      b = b * 0.55 + 220 * 0.45;
+    }
+    const grain = ((x * 13 + y * 7 + seed * 17) % 11) - 5;
+    return [clamp(r + grain), clamp(g + grain), clamp(b + grain), 255];
+  };
+}
+
+function clamp(n) {
+  return Math.max(0, Math.min(255, Math.round(n)));
+}
+
+async function request(path, options) {
+  const res = await fetch(base + path, options);
+  const text = await res.text();
+  let body = {};
+  try { body = text ? JSON.parse(text) : {}; } catch { body = { error: text }; }
+  if (!res.ok) throw new Error(`${res.status} ${path} ${body.error || text}`);
+  return body;
+}
+
+const reset = await fetch(base + "/api/dev/reset", { method: "POST", headers });
+if (!reset.ok) {
+  const text = await reset.text();
+  throw new Error(`시드 초기화 실패 (${reset.status}). .dev.vars 에 ALLOW_DEV_SEED=true 와 암호가 있는지 확인하세요. ${text}`);
+}
+
+for (const [date, hour, who, memo, hue] of photos) {
+  const display = encodePng(720, 960, paint(720, 960, hue));
+  const thumb = encodePng(240, 320, paint(240, 320, hue));
+  const created = await request("/api/photos", {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      uploaderName: who,
+      memo,
+      takenDate: date,
+      takenAt: `${date}T${String(hour).padStart(2, "0")}:30:00+09:00`,
+      width: 720,
+      height: 960,
+      mediaKind: "photo",
+      displayContentType: "image/png",
+      thumbContentType: "image/png",
+    }),
+  });
+  await request(`/api/photos/${created.id}/content?variant=display`, {
+    method: "PUT",
+    headers: { ...headers, "Content-Type": "image/png" },
+    body: display,
+  });
+  await request(`/api/photos/${created.id}/content?variant=thumb`, {
+    method: "PUT",
+    headers: { ...headers, "Content-Type": "image/png" },
+    body: thumb,
+  });
+  await request(`/api/photos/${created.id}/complete`, {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: "{}",
+  });
+  console.log(date, who, memo);
+}
+
+const list = await request("/api/photos?limit=20", { headers });
+const birth = list.items.find((item) => item.memo?.includes("태어난"));
+if (birth) {
+  await request(`/api/photos/${birth.id}/likes`, {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ likerName: "엄마" }),
+  });
+  await request(`/api/photos/${birth.id}/comments`, {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ authorName: "할머니", body: "눈이 참 맑다." }),
+  });
+  await request(`/api/photos/${birth.id}/comments`, {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ authorName: "엄마", body: "고생했어. 우리 딸 안녕." }),
+  });
+}
+console.log(`샘플 ${photos.length}장을 올렸습니다.`);

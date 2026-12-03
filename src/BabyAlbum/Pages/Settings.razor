@@ -1,0 +1,142 @@
+@page "/settings"
+@inject LocalSettings Prefs
+@inject PhotoApi Api
+@inject IJSRuntime JS
+
+<PageTitle>설정</PageTitle>
+
+<section class="settings">
+    @if (Need == "name")
+    {
+        <p class="note">좋아요와 댓글, 올리기에는 이름이 필요해요.</p>
+    }
+
+    <label for="name">이 기기의 이름</label>
+    <p class="hint">가족에게 보일 이름이에요. 로그인 없이도 누가 올렸는지 남습니다. 이 기기에만 저장돼요.</p>
+    <input id="name" maxlength="40" @bind="_name" @bind:event="oninput" placeholder="엄마" />
+    <button type="button" class="btn" @onclick="SaveName">이름 저장</button>
+
+    <h2>화면</h2>
+    <div class="segment" role="radiogroup" aria-label="화면 테마">
+        <button type="button" class="@(Prefs.Theme == "light" ? "on" : "")" @onclick='() => Theme("light")'><Icon Name="sun" /> 밝게</button>
+        <button type="button" class="@(Prefs.Theme == "dark" ? "on" : "")" @onclick='() => Theme("dark")'><Icon Name="moon" /> 어둡게</button>
+        <button type="button" class="@(Prefs.Theme == "system" ? "on" : "")" @onclick='() => Theme("system")'><Icon Name="monitor" /> 기기</button>
+    </div>
+
+    <h2>저장 공간</h2>
+    <p class="hint">표시용 사진이 한도를 넘으면 오래된 것부터 지워요. 썸네일과 원본은 남습니다. 원본은 따로 백업해 두었다는 가정입니다.</p>
+    @if (_storage is null && _storageError is null)
+    {
+        <p class="muted">용량을 확인하고 있어요…</p>
+    }
+    else if (_storage is not null)
+    {
+        var limit = _storage.LimitBytes <= 0 ? 1 : _storage.LimitBytes;
+        var pct = Math.Clamp(_storage.ActiveDisplayBytes * 100d / limit, 0, 100);
+        <div class="bar" aria-hidden="true"><span style="width:@(pct.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></span></div>
+        <ul class="stats">
+            <li><span>사진</span><strong>@_storage.PhotoCount 장</strong></li>
+            <li><span>표시용</span><strong>@Formatting.Bytes(_storage.ActiveDisplayBytes) / @Formatting.Bytes(_storage.LimitBytes)</strong></li>
+            <li><span>썸네일</span><strong>@Formatting.Bytes(_storage.ThumbBytes)</strong></li>
+            <li><span>원본</span><strong>@Formatting.Bytes(_storage.OriginalBytes)</strong></li>
+            <li><span>정리된 표시용</span><strong>@_storage.PrunedCount 장</strong></li>
+        </ul>
+    }
+    @if (_storageError is not null)
+    {
+        <p class="error">@_storageError</p>
+    }
+    @if (_pruneNote is not null)
+    {
+        <p class="note">@_pruneNote</p>
+    }
+    <button type="button" class="btn" @onclick="Prune" disabled="@_pruning">오래된 표시용 사진 정리</button>
+
+    <h2>가족 암호</h2>
+    @if (!Prefs.AccessCodeRequired)
+    {
+        <p class="note">가족 암호가 꺼져 있어요. 주소만 알면 누구나 볼 수 있습니다. <code>ACCESS_CODE_DISABLED</code> 를 확인하세요.</p>
+    }
+    else if (Prefs.Unlocked)
+    {
+        <p class="hint">이 기기는 연결되어 있어요.</p>
+        <button type="button" class="btn" @onclick="Forget">암호 지우기</button>
+    }
+    else
+    {
+        <p class="hint">아직 연결되지 않았어요.</p>
+        <a class="btn" href="/login">암호 입력</a>
+    }
+
+    <h2>Google 로그인</h2>
+    <p class="hint">@(FeatureFlags.GoogleLoginEnabled ? "켜져 있지만 아직 OAuth는 연결되지 않았어요." : "꺼져 있어요. 준비되면 FeatureFlags.GoogleLoginEnabled 를 바꿉니다.")</p>
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "need")]
+    public string? Need { get; set; }
+
+    private string _name = "";
+    private StorageInfo? _storage;
+    private string? _storageError;
+    private string? _pruneNote;
+    private bool _pruning;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _name = Prefs.UploaderName;
+        await Reload();
+    }
+
+    private async Task Reload()
+    {
+        try
+        {
+            _storage = await Api.GetStorageAsync();
+            _storageError = null;
+        }
+        catch (ApiException ex)
+        {
+            _storageError = ex.Message;
+        }
+    }
+
+    private async Task SaveName()
+    {
+        Prefs.RememberName(_name);
+        await JS.InvokeVoidAsync("babyAlbum.saveName", Prefs.UploaderName);
+    }
+
+    private async Task Theme(string theme)
+    {
+        Prefs.RememberTheme(theme);
+        await JS.InvokeVoidAsync("babyAlbum.applyTheme", theme);
+    }
+
+    private async Task Prune()
+    {
+        _pruning = true;
+        _pruneNote = null;
+        try
+        {
+            _storage = await Api.PruneAsync();
+            _pruneNote = _storage.PrunedJustNow == 0
+                ? "한도 안이라 정리할 사진이 없어요."
+                : $"표시용 사진 {_storage.PrunedJustNow}장을 정리했어요. 썸네일과 원본은 그대로예요.";
+        }
+        catch (ApiException ex)
+        {
+            _storageError = ex.Message;
+        }
+        finally
+        {
+            _pruning = false;
+        }
+    }
+
+    private async Task Forget()
+    {
+        Prefs.MarkLocked();
+        await JS.InvokeVoidAsync("babyAlbum.forgetCode");
+    }
+}

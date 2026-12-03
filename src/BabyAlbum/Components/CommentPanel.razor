@@ -1,0 +1,96 @@
+@inject PhotoApi Api
+@inject LocalSettings Settings
+
+@if (Open)
+{
+    <div class="comments">
+        @if (_error is not null)
+        {
+            <p class="error">@_error</p>
+        }
+        @if (_loading)
+        {
+            <p class="muted">댓글을 불러오는 중…</p>
+        }
+        @foreach (var comment in _items)
+        {
+            <div class="comment">
+                <div class="comment-top">
+                    <strong>@comment.AuthorName</strong>
+                    <span class="muted">@Formatting.Time(comment.CreatedAt)</span>
+                </div>
+                <p>@comment.Body</p>
+            </div>
+        }
+        @if (string.IsNullOrWhiteSpace(Settings.UploaderName))
+        {
+            <p class="muted">댓글을 쓰려면 <a href="/settings?need=name">이름</a>을 정해 주세요.</p>
+        }
+        else
+        {
+            <form class="comment-form" @onsubmit="Send" @onsubmit:preventDefault>
+                <input @bind="_body" @bind:event="oninput" maxlength="500" placeholder="댓글을 남겨 주세요" aria-label="댓글" />
+                <button class="btn small" type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_body))">등록</button>
+            </form>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public string PhotoId { get; set; } = "";
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<int> CountChanged { get; set; }
+
+    private readonly List<CommentDto> _items = [];
+    private string? _loadedFor;
+    private bool _loading;
+    private bool _busy;
+    private string _body = "";
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Open || string.IsNullOrEmpty(PhotoId) || _loadedFor == PhotoId) return;
+        _loadedFor = PhotoId;
+        _loading = true;
+        _error = null;
+        try
+        {
+            var page = await Api.GetCommentsAsync(PhotoId);
+            _items.Clear();
+            _items.AddRange(page.Items);
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _loadedFor = null;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task Send()
+    {
+        var text = _body.Trim();
+        if (text.Length == 0 || _busy) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            var created = await Api.AddCommentAsync(PhotoId, text);
+            _items.Add(created);
+            _body = "";
+            await CountChanged.InvokeAsync(_items.Count);
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

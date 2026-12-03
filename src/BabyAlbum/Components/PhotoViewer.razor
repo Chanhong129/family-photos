@@ -1,0 +1,191 @@
+@inject ViewerState Viewer
+@inject PhotoApi Api
+@inject LocalSettings Settings
+@inject NavigationManager Nav
+@implements IDisposable
+
+@if (Viewer.IsOpen && Viewer.Current is { } photo)
+{
+    <div class="viewer" @ontouchstart="TouchStart" @ontouchend="TouchEnd" @onkeydown="OnKey" tabindex="-1" @ref="_root">
+        <div class="viewer-top">
+            <button type="button" class="icon-btn light" @onclick="Viewer.Close" aria-label="닫기"><Icon Name="close" /></button>
+            <span>@(Viewer.Photos.Count > 1 ? $"{Viewer.Index + 1} / {Viewer.Photos.Count}" : "")</span>
+            <button type="button" class="icon-btn light" @onclick="Download" aria-label="사진 받기"><Icon Name="download" /></button>
+        </div>
+        <div class="viewer-stage" @onclick="Viewer.Close">
+            <div class="viewer-frame" @onclick="Swallow" @onclick:stopPropagation="true">
+                <AuthImage PhotoId="@photo.Id" Variant="display" Alt="@Alt(photo)" Class="viewer-img" />
+            </div>
+        </div>
+        <div class="viewer-meta">
+            @if (photo.DisplayPruned)
+            {
+                <p class="note">큰 사진은 용량 정리로 지워졌어요. @(photo.HasOriginal ? "원본으로 보여 드려요." : "썸네일만 남았어요.")</p>
+            }
+            <p class="viewer-date">@Formatting.DayHeading(photo.TakenDate)</p>
+            @if (!string.IsNullOrWhiteSpace(photo.Memo))
+            {
+                <p class="viewer-memo">@photo.Memo</p>
+            }
+            <p class="muted">@photo.UploaderName · @Formatting.Time(photo.UploadedAt)</p>
+            @if (_error is not null)
+            {
+                <p class="error">@_error</p>
+            }
+            <div class="actions">
+                <button type="button" class="@(photo.LikedByMe ? "on" : "")" @onclick="Like" aria-label="좋아요">
+                    <Icon Name="@(photo.LikedByMe ? "heart-on" : "heart")" />
+                    <span>@photo.LikeCount</span>
+                </button>
+                <button type="button" @onclick="ToggleComments" aria-label="댓글">
+                    <Icon Name="chat" />
+                    <span>@photo.CommentCount</span>
+                </button>
+                @if (Viewer.Photos.Count > 1)
+                {
+                    <button type="button" @onclick="() => Viewer.Step(-1)" aria-label="이전 사진"><Icon Name="chevron-left" /></button>
+                    <button type="button" @onclick="() => Viewer.Step(1)" aria-label="다음 사진"><Icon Name="chevron-right" /></button>
+                }
+                <button type="button" class="push danger" @onclick="AskDelete" aria-label="이 사진 지우기"><Icon Name="trash" /></button>
+            </div>
+            <CommentPanel PhotoId="@photo.Id" Open="_comments" CountChanged="OnCount" />
+            @if (_confirm)
+            {
+                <div class="confirm">
+                    <p>이 사진을 지울까요? 댓글과 좋아요도 함께 사라져요.</p>
+                    <div class="row">
+                        <button type="button" class="btn" @onclick="() => _confirm = false">취소</button>
+                        <button type="button" class="btn danger" @onclick="Delete" disabled="@_busy">지우기</button>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private ElementReference _root;
+    private bool _comments;
+    private bool _confirm;
+    private bool _busy;
+    private string? _error;
+    private string? _seenId;
+    private double _sx;
+    private double _sy;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Viewer.IsOpen)
+            await _root.FocusAsync();
+    }
+
+    protected override void OnInitialized() => Viewer.Changed += OnChanged;
+
+    private void OnChanged()
+    {
+        var id = Viewer.Current?.Id;
+        if (id != _seenId)
+        {
+            _seenId = id;
+            _comments = false;
+            _confirm = false;
+            _error = null;
+        }
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void Swallow() { }
+
+    private static string Alt(PhotoDto photo) =>
+        string.IsNullOrWhiteSpace(photo.Memo) ? Formatting.DayHeading(photo.TakenDate) : photo.Memo!;
+
+    private void TouchStart(TouchEventArgs e)
+    {
+        if (e.Touches.Length == 0) return;
+        _sx = e.Touches[0].ClientX;
+        _sy = e.Touches[0].ClientY;
+    }
+
+    private void TouchEnd(TouchEventArgs e)
+    {
+        if (e.ChangedTouches.Length == 0) return;
+        var dx = e.ChangedTouches[0].ClientX - _sx;
+        var dy = e.ChangedTouches[0].ClientY - _sy;
+        if (Math.Abs(dx) < 48 || Math.Abs(dx) < Math.Abs(dy)) return;
+        Viewer.Step(dx < 0 ? 1 : -1);
+    }
+
+    private void OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") Viewer.Close();
+        else if (e.Key == "ArrowRight") Viewer.Step(1);
+        else if (e.Key == "ArrowLeft") Viewer.Step(-1);
+    }
+
+    private async Task Like()
+    {
+        if (Viewer.Current is not { } photo) return;
+        if (string.IsNullOrWhiteSpace(Settings.UploaderName))
+        {
+            Viewer.Close();
+            Nav.NavigateTo("/settings?need=name");
+            return;
+        }
+        try
+        {
+            var result = await Api.ToggleLikeAsync(photo.Id);
+            photo.LikedByMe = result.Liked;
+            photo.LikeCount = result.LikeCount;
+            Viewer.Notify();
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void ToggleComments() => _comments = !_comments;
+
+    private void OnCount(int count)
+    {
+        if (Viewer.Current is { } photo) photo.CommentCount = count;
+    }
+
+    private async Task Download()
+    {
+        if (Viewer.Current is not { } photo) return;
+        try
+        {
+            await Api.DownloadAsync(photo);
+            _error = null;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void AskDelete() => _confirm = true;
+
+    private async Task Delete()
+    {
+        if (Viewer.Current is not { } photo || _busy) return;
+        _busy = true;
+        try
+        {
+            await Api.DeleteAsync(photo.Id);
+            _confirm = false;
+            Viewer.RemoveCurrent();
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    public void Dispose() => Viewer.Changed -= OnChanged;
+}

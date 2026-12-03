@@ -1,0 +1,13 @@
+@inject NavigationManager Nav
+
+@code {
+    [Parameter, EditorRequired] public string To { get; set; } = "/";
+
+    protected override void OnParametersSet()
+    {
+        var current = "/" + Nav.ToBaseRelativePath(Nav.Uri).Trim('/');
+        if (current.TrimEnd('/') == To.TrimEnd('/')) return;
+        if (current == "/" && To == "/") return;
+        Nav.NavigateTo(To, replace: true);
+    }
+}

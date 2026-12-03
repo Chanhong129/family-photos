@@ -1,0 +1,52 @@
+@inject ImageCache Cache
+@implements IDisposable
+
+@if (_url is not null)
+{
+    <img src="@_url" alt="@Alt" class="@Class" />
+}
+else
+{
+    <span class="ph @(_failed ? "ph-fail" : "ph-wait")" role="img" aria-label="@Alt"></span>
+}
+
+@code {
+    [Parameter] public string? PhotoId { get; set; }
+    [Parameter] public string Variant { get; set; } = "thumb";
+    [Parameter] public string Alt { get; set; } = "";
+    [Parameter] public string? Class { get; set; }
+
+    private string? _url;
+    private bool _failed;
+    private string? _loadedKey;
+    private int _seq;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = $"{PhotoId}:{Variant}";
+        if (key == _loadedKey) return;
+        _loadedKey = key;
+        _url = null;
+        _failed = false;
+        if (string.IsNullOrEmpty(PhotoId))
+        {
+            _failed = true;
+            return;
+        }
+        var seq = ++_seq;
+        try
+        {
+            var url = await Cache.GetUrlAsync(PhotoId, Variant);
+            if (seq != _seq) return;
+            _url = url;
+            _failed = url is null;
+        }
+        catch (ApiException)
+        {
+            if (seq != _seq) return;
+            _failed = true;
+        }
+    }
+
+    public void Dispose() { }
+}
