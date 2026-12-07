@@ -15,7 +15,7 @@
     </div>
     @if (_table is not null)
     {
-        <GrowthChart Table="_table" Entries="_items" Birth="@Settings.BirthDate" Metric="_metric" />
+        <GrowthChart @key="_metric" Table="_table" Entries="_items" Birth="@Settings.BirthDate" Metric="@_metric" />
     }
     <h2>기록</h2>
     <ul class="timeline plain">

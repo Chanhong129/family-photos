@@ -42,13 +42,41 @@ window.babyAlbum = {
     if (history.length > 1) history.back();
     else location.assign("/");
   },
+  boxWidth(el) {
+    return el ? el.getBoundingClientRect().width : 0;
+  },
+  box(el) {
+    if (!el) return { left: 0, top: 0, width: 1, height: 1 };
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, width: r.width || 1, height: r.height || 1 };
+  },
+  capture(el, id) {
+    try { if (el) el.setPointerCapture(id); } catch { /* already released */ }
+  },
   pushOverlay() {
+    if (window.__babyOverlay) return;
+    window.__babyOverlay = 1;
     history.pushState({ babyOverlay: 1 }, "");
   },
-  bindPop(dotnet) {
+  requestClose() {
+    if (window.__babyOverlay && !window.__babyClosing) {
+      window.__babyClosing = 1;
+      history.back();
+      return true;
+    }
+    window.__babyOverlay = 0;
+    window.__babyClosing = 0;
+    return false;
+  },
+  bindPop() {
     if (window.__babyPop) return;
-    window.__babyPop = () => dotnet.invokeMethodAsync("OnBrowserBack");
-    window.addEventListener("popstate", window.__babyPop);
+    window.__babyPop = () => {
+      if (!window.__babyOverlay) return;
+      window.__babyOverlay = 0;
+      window.__babyClosing = 0;
+      DotNet.invokeMethodAsync("BabyAlbum", "OnBrowserBack").catch((err) => console.error(err));
+    };
+    window.addEventListener("popstate", window.__babyPop, true);
   },
   saveScroll(key) {
     sessionStorage.setItem("ba-scroll:" + key, String(window.scrollY || 0));

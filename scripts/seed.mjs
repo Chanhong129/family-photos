@@ -30,6 +30,10 @@ const photos = [
   ["2026-11-21", 18, "아빠", "백일 전날", 4],
   ["2026-11-22", 12, "엄마", "백일", 0],
   ["2026-11-22", 13, "할머니", "백일상 앞", 5],
+  ["2026-11-26", 10, "이솔맘", "오전 산책", 0],
+  ["2026-11-26", 11, "이솔맘", "간식 시간", 2],
+  ["2026-11-26", 12, "이솔맘", "낮잠 전", 4],
+  ["2026-11-26", 16, "아빠", "퇴근하고", 5],
   ["2026-12-01", 15, "엄마", "겨울 옷", 2],
   ["2026-12-03", 10, "아빠", "오늘", 4],
   ["2026-12-03", 11, "아빠", "같이 올린 한 장 더", 1],
@@ -157,7 +161,7 @@ await request("/api/growth", {
 await request("/api/milestones", {
   method: "POST",
   headers: { ...headers, "Content-Type": "application/json" },
-  body: JSON.stringify({ title: "뒤집기", happenedOn: "2026-12-06", memo: "거실에서" }),
+  body: JSON.stringify({ title: "첫 뒤집기", happenedOn: "2026-12-06", memo: "거실에서" }),
 });
 await request("/api/family", {
   method: "PUT",

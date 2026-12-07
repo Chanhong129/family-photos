@@ -1,7 +1,6 @@
 @page "/feed"
 @inject PhotoApi Api
 @inject LocalSettings Settings
-@inject ViewerState Viewer
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @implements IAsyncDisposable
@@ -32,27 +31,13 @@
                     <span class="muted">@Formatting.ShortDay(photo.TakenDate)@((current.Items.Count > 1) ? $" · {current.Items.Count}장" : "")</span>
                 </div>
             </header>
-            <div class="carousel" @ontouchstart="e => TouchStart(current, e)" @ontouchend="e => TouchEnd(current, e)">
-                <button type="button" class="card-photo" @onclick="() => Open(current)">
-                    <AuthImage PhotoId="@photo.Id" Variant="display" Alt="@photo.Memo" />
-                </button>
-                @if (_heartPost == current.Key)
-                {
-                    <span class="big-heart" aria-hidden="true"><Icon Name="heart-on" /></span>
-                }
-                @if (current.Items.Count > 1)
-                {
-                    <div class="dots" aria-hidden="true">
-                        @for (var i = 0; i < current.Items.Count; i++)
-                        {
-                            <i class="@(i == IndexOf(current) ? "on" : "")"></i>
-                        }
-                    </div>
-                    <span class="carousel-count">@(IndexOf(current) + 1)/@current.Items.Count</span>
-                }
-            </div>
+            <PhotoCarousel Photos="current.Items"
+                           Index="IndexOf(current)"
+                           IndexChanged="i => _index[current.Key] = i"
+                           OnDoubleTap="() => Burst(current)"
+                           Heart="@(_heartPost == current.Key)" />
             <div class="actions">
-                <button type="button" class="@(photo.LikedByMe ? "on" : "")" @onclick="() => Like(photo)" aria-label="좋아요">
+                <button type="button" class="@(photo.LikedByMe ? "on" : "")" @onclick="() => Like(photo, false)" aria-label="좋아요">
                     <Icon Name="@(photo.LikedByMe ? "heart-on" : "heart")" />
                 </button>
                 <button type="button" @onclick="() => Toggle(photo.Id)" aria-label="댓글"><Icon Name="chat" /></button>
@@ -77,7 +62,6 @@
     private readonly List<PhotoDto> _items = [];
     private readonly List<Post> _posts = [];
     private readonly Dictionary<string, int> _index = new();
-    private readonly Dictionary<string, DateTime> _taps = new();
     private ElementReference _sentinel;
     private DotNetObjectReference<Feed>? _self;
     private string? _cursor;
@@ -87,7 +71,7 @@
     private string? _error;
     private string? _open;
     private string? _heartPost;
-    private double _sx;
+    private int _burst;
 
     protected override async Task OnInitializedAsync() => await LoadMore();
 
@@ -143,50 +127,24 @@
 
     private int IndexOf(Post post) => _index.TryGetValue(post.Key, out var index) ? Math.Clamp(index, 0, post.Items.Count - 1) : 0;
 
-    private void TouchStart(Post post, TouchEventArgs e)
+    private async Task Burst(Post post)
     {
-        if (e.Touches.Length == 0) return;
-        _sx = e.Touches[0].ClientX;
+        var token = ++_burst;
+        _heartPost = post.Key;
+        await Like(post.Items[IndexOf(post)], onlyLike: true);
+        StateHasChanged();
+        await Task.Delay(800);
+        if (token == _burst && _heartPost == post.Key) _heartPost = null;
     }
 
-    private void TouchEnd(Post post, TouchEventArgs e)
-    {
-        if (e.ChangedTouches.Length == 0 || post.Items.Count < 2) return;
-        var dx = e.ChangedTouches[0].ClientX - _sx;
-        if (Math.Abs(dx) < 40) return;
-        var next = IndexOf(post) + (dx < 0 ? 1 : -1);
-        _index[post.Key] = Math.Clamp(next, 0, post.Items.Count - 1);
-    }
-
-    private async Task Open(Post post)
-    {
-        var now = DateTime.UtcNow;
-        if (_taps.TryGetValue(post.Key, out var last) && (now - last).TotalMilliseconds < 320)
-        {
-            _heartPost = post.Key;
-            await Like(post.Items[IndexOf(post)]);
-            StateHasChanged();
-            await Task.Delay(700);
-            _heartPost = null;
-            _taps.Remove(post.Key);
-            return;
-        }
-        _taps[post.Key] = now;
-        await Task.Delay(280);
-        if (_taps.TryGetValue(post.Key, out var still) && still == now)
-        {
-            Viewer.Open(post.Items, IndexOf(post));
-            _taps.Remove(post.Key);
-        }
-    }
-
-    private async Task Like(PhotoDto photo)
+    private async Task Like(PhotoDto photo, bool onlyLike)
     {
         if (string.IsNullOrWhiteSpace(Settings.UploaderName))
         {
             Nav.NavigateTo("/settings?need=name");
             return;
         }
+        if (onlyLike && photo.LikedByMe) return;
         try
         {
             var result = await Api.ToggleLikeAsync(photo.Id);

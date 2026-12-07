@@ -54,13 +54,12 @@
                 <NavLink href="/" Match="NavLinkMatch.All" @onclick="CloseDrawer"><Icon Name="calendar" /> 앨범</NavLink>
                 <NavLink href="/moments" @onclick="CloseDrawer"><Icon Name="spark" /> 첫 순간들</NavLink>
                 <NavLink href="/growth" @onclick="CloseDrawer"><Icon Name="sprout" /> 쑥쑥 성장일기</NavLink>
-                <NavLink href="/highlights" @onclick="CloseDrawer"><Icon Name="film" /> 하이라이트</NavLink>
                 <NavLink href="/recap" @onclick="CloseDrawer"><Icon Name="story" /> 이달의 이야기</NavLink>
                 <NavLink href="/upload" @onclick="CloseDrawer"><Icon Name="plus" /> 사진 올리기</NavLink>
                 <NavLink href="/log" @onclick="CloseDrawer"><Icon Name="list" /> 올린 기록</NavLink>
                 <NavLink href="/settings" @onclick="CloseDrawer"><Icon Name="settings" /> 설정</NavLink>
             </nav>
-            <p class="drawer-foot">광고 없이, 가족만.</p>
+            <p class="drawer-foot">우리 가족 앨범❤️</p>
         </aside>
     }
 
@@ -111,10 +110,8 @@
         "/settings" => "설정",
         "/growth" => "쑥쑥 성장일기",
         "/moments" => "첫 순간들",
-        "/highlights" => "하이라이트",
         "/recap" => "이달의 이야기",
         _ when Rel.StartsWith("/day") => "그날의 사진",
-        _ when Rel.StartsWith("/highlights") => "하이라이트",
         _ => Settings.AppName,
     };
 
@@ -134,7 +131,7 @@
         if (_popBound) return;
         _popBound = true;
         _self = DotNetObjectReference.Create(this);
-        await JS.InvokeVoidAsync("babyAlbum.bindPop", _self);
+        await JS.InvokeVoidAsync("babyAlbum.bindPop");
         if (Settings.Unlocked)
         {
             try
@@ -154,15 +151,8 @@
             Viewer.HistoryPushed = true;
             _ = JS.InvokeVoidAsync("babyAlbum.pushOverlay");
         }
+        if (!Viewer.IsOpen) Viewer.HistoryPushed = false;
         OnChanged();
-    }
-
-    [JSInvokable]
-    public void OnBrowserBack()
-    {
-        if (!Viewer.IsOpen) return;
-        Viewer.HistoryPushed = false;
-        Viewer.Close();
     }
 
     private void OnChanged(object? sender, LocationChangedEventArgs e) => OnChanged();

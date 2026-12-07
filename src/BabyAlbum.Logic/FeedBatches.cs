@@ -7,18 +7,26 @@ public static class FeedBatches
     public static List<List<int>> Group(IReadOnlyList<string?> batchIds, IReadOnlyList<string> uploaders, IReadOnlyList<DateTimeOffset> uploadedAt)
     {
         var groups = new List<List<int>>();
+        var byBatch = new Dictionary<string, List<int>>(StringComparer.Ordinal);
         if (batchIds.Count == 0) return groups;
-        var current = new List<int> { 0 };
-        for (var i = 1; i < batchIds.Count; i++)
+        for (var i = 0; i < batchIds.Count; i++)
         {
-            if (SameBatch(batchIds, uploaders, uploadedAt, current[^1], i)) current.Add(i);
-            else
+            var id = batchIds[i];
+            if (!string.IsNullOrWhiteSpace(id) && byBatch.TryGetValue(id, out var same))
             {
-                groups.Add(current);
-                current = [i];
+                same.Add(i);
+                continue;
             }
+            if (string.IsNullOrWhiteSpace(id) && groups.Count > 0 && string.IsNullOrWhiteSpace(batchIds[groups[^1][^1]])
+                && SameBatch(batchIds, uploaders, uploadedAt, groups[^1][^1], i))
+            {
+                groups[^1].Add(i);
+                continue;
+            }
+            var created = new List<int> { i };
+            groups.Add(created);
+            if (!string.IsNullOrWhiteSpace(id)) byBatch[id] = created;
         }
-        groups.Add(current);
         return groups;
     }
 
