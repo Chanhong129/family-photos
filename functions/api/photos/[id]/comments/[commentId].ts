@@ -1,4 +1,4 @@
-import { requireOwnerOrAdmin } from "../../../../_lib/access";
+import { requireOwner } from "../../../../_lib/access";
 import { api, clip, isId, json, one } from "../../../../_lib/http";
 
 export const onRequestPatch = api(async ({ params, request, env }) => {
@@ -6,13 +6,13 @@ export const onRequestPatch = api(async ({ params, request, env }) => {
   const commentId = one(params.commentId);
   if (!isId(photoId) || !isId(commentId)) return json({ error: "댓글을 찾지 못했어요." }, 404);
   const row = await env.DB.prepare(
-    `SELECT id, device_id, body FROM comments WHERE id = ? AND photo_id = ?`,
+    `SELECT id, member_id, author_name, body FROM comments WHERE id = ? AND photo_id = ?`,
   )
     .bind(commentId, photoId)
-    .first<{ id: string; device_id: string | null; body: string }>();
+    .first<{ id: string; member_id: string | null; author_name: string; body: string }>();
   if (!row) return json({ error: "댓글을 찾지 못했어요." }, 404);
-  const denied = await requireOwnerOrAdmin(env, request, row.device_id);
-  if (denied) return denied;
+  const who = await requireOwner(env, request, row.member_id, row.author_name);
+  if (who instanceof Response) return who;
   let body: { body?: string } = {};
   try {
     body = await request.json();
@@ -29,12 +29,12 @@ export const onRequestDelete = api(async ({ params, request, env }) => {
   const photoId = one(params.id);
   const commentId = one(params.commentId);
   if (!isId(photoId) || !isId(commentId)) return json({ error: "댓글을 찾지 못했어요." }, 404);
-  const row = await env.DB.prepare(`SELECT id, device_id FROM comments WHERE id = ? AND photo_id = ?`)
+  const row = await env.DB.prepare(`SELECT id, member_id, author_name FROM comments WHERE id = ? AND photo_id = ?`)
     .bind(commentId, photoId)
-    .first<{ id: string; device_id: string | null }>();
+    .first<{ id: string; member_id: string | null; author_name: string }>();
   if (!row) return json({ error: "댓글을 찾지 못했어요." }, 404);
-  const denied = await requireOwnerOrAdmin(env, request, row.device_id);
-  if (denied) return denied;
+  const who = await requireOwner(env, request, row.member_id, row.author_name);
+  if (who instanceof Response) return who;
   await env.DB.prepare(`DELETE FROM comments WHERE id = ?`).bind(commentId).run();
   return json({ ok: true });
 });

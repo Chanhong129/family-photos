@@ -1,4 +1,4 @@
-import { requireOwnerOrAdmin } from "../../../_lib/access";
+import { requireOwner } from "../../../_lib/access";
 import { api, clip, isId, json, one } from "../../../_lib/http";
 import { getPhoto, toPhoto } from "../../../_lib/photos";
 
@@ -33,10 +33,10 @@ export const onRequestPatch = api(async ({ params, env, request }) => {
   } catch {
     return json({ error: "메모를 읽어내지 못했어요." }, 400);
   }
-  const denied = await requireOwnerOrAdmin(env, request, photo.device_id ?? null);
-  if (denied) return denied;
+  const who = await requireOwner(env, request, photo.member_id, photo.uploader_name);
+  if (who instanceof Response) return who;
   const memo = clip(body.memo, 140);
-  const editor = clip(body.editorName, 40) || "가족";
+  const editor = who.name;
   const now = new Date().toISOString();
   await env.DB.batch([
     env.DB.prepare(`UPDATE photos SET memo = ? WHERE id = ?`).bind(memo || null, id),
@@ -52,9 +52,9 @@ export const onRequestDelete = api(async ({ params, env, request }) => {
   const id = one(params.id);
   const photo = await getPhoto(env, id);
   if (!photo || photo.status !== "ready") return json({ error: "사진을 찾지 못했어요." }, 404);
-  const denied = await requireOwnerOrAdmin(env, request, photo.device_id ?? null);
-  if (denied) return denied;
-  const by = clip(new URL(request.url).searchParams.get("by") ?? "", 40) || "가족";
+  const who = await requireOwner(env, request, photo.member_id, photo.uploader_name);
+  if (who instanceof Response) return who;
+  const by = who.name;
   const keys = [photo.display_key, photo.thumb_key, photo.original_key].filter((k): k is string => Boolean(k));
   if (keys.length) await env.PHOTOS.delete(keys);
   const now = new Date().toISOString();

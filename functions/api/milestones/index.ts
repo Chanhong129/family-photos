@@ -36,7 +36,7 @@ export const onRequestGet = api(async ({ request, env }) => {
 
 export const onRequestPost = api(async ({ request, env }) => {
   const denied = await requireAdmin(env, request);
-  if (denied) return denied;
+  if (denied instanceof Response) return denied;
   let body: { title?: string; happenedOn?: string; memo?: string; photoId?: string | null } = {};
   try {
     body = await request.json();

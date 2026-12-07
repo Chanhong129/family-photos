@@ -6,7 +6,7 @@ export const onRequestGet = api(async ({ env }) => json(await storageSummary(env
 
 export const onRequestPost = api(async ({ env, request }) => {
   const denied = await requireAdmin(env, request);
-  if (denied) return denied;
+  if (denied instanceof Response) return denied;
   const limit = storageLimit(env);
   const prunedJustNow = await pruneDisplays(env, limit);
   const summary = await storageSummary(env, limit);

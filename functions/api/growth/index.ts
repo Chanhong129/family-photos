@@ -31,7 +31,7 @@ export const onRequestGet = api(async ({ env }) => {
 
 export const onRequestPost = api(async ({ request, env }) => {
   const denied = await requireAdmin(env, request);
-  if (denied) return denied;
+  if (denied instanceof Response) return denied;
   let body: { measuredOn?: string; heightCm?: number | null; weightKg?: number | null; headCm?: number | null; memo?: string } = {};
   try {
     body = await request.json();
