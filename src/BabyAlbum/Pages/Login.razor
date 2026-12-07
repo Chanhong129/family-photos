@@ -17,7 +17,12 @@
         <p class="error">@Settings.ConfigError</p>
     }
     <label for="code">암호</label>
-    <input id="code" @bind="_code" @bind:event="oninput" autocomplete="current-password" maxlength="64" placeholder="가족 암호 또는 관리자 암호" />
+    <div class="code-field">
+        <input id="code" type="@(_showCode ? "text" : "password")" @bind="_code" @bind:event="oninput" autocomplete="current-password" maxlength="64" placeholder="가족 암호 또는 관리자 암호" />
+        <button type="button" class="icon-btn" @onclick="() => _showCode = !_showCode" aria-label="@(_showCode ? "암호 가리기" : "암호 보기")">
+            <Icon Name="@(_showCode ? "eye-off" : "eye")" />
+        </button>
+    </div>
     <button type="button" class="btn" @onclick="Preview" disabled="@(_busy || _code.Trim().Length < 4)">있는 이름 보기</button>
     @if (_names.Count > 0)
     {
@@ -31,7 +36,7 @@
         </div>
     }
     <label for="who">이름</label>
-    <input id="who" @bind="_name" @bind:event="oninput" maxlength="40" placeholder="아빠, 이솔맘, 할머니" />
+    <input id="who" @bind="_name" @bind:event="oninput" maxlength="40" autocomplete="nickname" placeholder="아빠, 이솔맘, 할머니" />
     @if (_note is not null)
     {
         <p class="hint">@_note</p>
@@ -53,6 +58,7 @@
 
 @code {
     private string _code = "";
+    private bool _showCode;
     private string _name = "";
     private bool _fresh;
     private bool _busy;
