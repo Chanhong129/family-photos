@@ -1,28 +1,54 @@
-<svg class="chart" viewBox="0 0 320 210" role="img" aria-label="성장 곡선">
-    <line x1="36" y1="12" x2="36" y2="176" />
-    <line x1="36" y1="176" x2="308" y2="176" />
-    @if (Series is not null)
-    {
-        <polyline points="@Points(Series.P97)" />
-        <polyline points="@Points(Series.P50)" class="mid" />
-        <polyline points="@Points(Series.P3)" />
-        @foreach (var entry in Entries)
+@inject IJSRuntime JS
+
+<div class="chart-wrap" @key="Metric">
+    <p class="chart-axis">@Axis</p>
+    <svg class="chart" viewBox="0 0 320 210" role="img" aria-label="@Axis" @ref="_svg"
+         @onpointerdown="Down" @onpointermove="Move" @onpointerup="Up" @onpointercancel="Up">
+        <line x1="36" y1="12" x2="36" y2="176" />
+        <line x1="36" y1="176" x2="308" y2="176" />
+        @if (Series is not null && Table is not null)
         {
-            if (Value(entry) is not double y) continue;
-            if (!DateOnly.TryParse(entry.MeasuredOn, out var day)) continue;
-            var months = (day.DayNumber - Birth.DayNumber) / 30.4375;
-            <circle cx="@X(months)" cy="@Y(y)" r="3.5" class="dot" />
+            <polyline points="@Points(Series.P97)" />
+            <polyline points="@Points(Series.P50)" class="mid" />
+            <polyline points="@Points(Series.P3)" />
+            @foreach (var entry in Entries)
+            {
+                if (Point(entry) is not { } dot) continue;
+                <circle cx="@Px(dot.X)" cy="@Px(dot.Y)" r="3.5" class="dot" />
+            }
+            @if (_tip is not null)
+            {
+                <line class="cross" x1="@Px(_tip.X)" y1="12" x2="@Px(_tip.X)" y2="176" />
+                <circle class="marker" cx="@Px(_tip.X)" cy="@Px(_tip.Y)" r="5" />
+            }
         }
+        <text class="unit" x="8" y="22">@Unit</text>
+        <text x="250" y="196">개월</text>
+    </svg>
+    @if (_tip is not null)
+    {
+        <div class="chart-tip" style="@_tip.Style">
+            <strong>@_tip.Title</strong>
+            @if (_tip.Recorded is not null)
+            {
+                <span>@_tip.Recorded</span>
+            }
+            <span>@_tip.Reference</span>
+        </div>
     }
-    <text x="8" y="16">@Unit</text>
-    <text x="250" y="196">개월</text>
-</svg>
+</div>
 
 @code {
     [Parameter] public WhoTable? Table { get; set; }
     [Parameter] public IReadOnlyList<GrowthEntry> Entries { get; set; } = [];
     [Parameter] public DateOnly Birth { get; set; }
     [Parameter] public string Metric { get; set; } = "height";
+
+    private ElementReference _svg;
+    private long _pid = -1;
+    private Tip? _tip;
+    private double _left;
+    private double _width = 1;
 
     private WhoSeries? Series => Metric switch
     {
@@ -31,20 +57,24 @@
         _ => Table?.Height,
     };
 
-    private string Unit => Metric switch
+    private string Unit => Metric == "weight" ? "kg" : "cm";
+
+    private string Axis => Metric switch
     {
-        "weight" => "kg",
-        "head" => "cm",
-        _ => "cm",
+        "weight" => "몸무게 (kg)",
+        "head" => "머리둘레 (cm)",
+        _ => "키 (cm)",
     };
 
     private double X(double months) => 36 + months / 24d * 272;
+
     private double Y(double value)
     {
         var series = Series;
         if (series is null || series.P3.Length == 0) return 176;
         var min = series.P3.Min() * 0.92;
         var max = series.P97.Max() * 1.05;
+        if (max <= min) return 176;
         var t = (value - min) / (max - min);
         return 176 - Math.Clamp(t, 0, 1) * 160;
     }
@@ -52,9 +82,10 @@
     private string Points(double[] values)
     {
         if (Table is null) return "";
-        return string.Join(" ", Table.Months.Zip(values, (month, value) =>
-            $"{X(month).ToString(System.Globalization.CultureInfo.InvariantCulture)},{Y(value).ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
+        return string.Join(" ", Table.Months.Zip(values, (month, value) => $"{Px(X(month))},{Px(Y(value))}"));
     }
+
+    private static string Px(double value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private double? Value(GrowthEntry entry) => Metric switch
     {
@@ -62,4 +93,110 @@
         "head" => entry.HeadCm,
         _ => entry.HeightCm,
     };
+
+    private (double X, double Y)? Point(GrowthEntry entry)
+    {
+        if (Value(entry) is not double y) return null;
+        if (!DateOnly.TryParse(entry.MeasuredOn, out var day)) return null;
+        return (X(Months(day)), Y(y));
+    }
+
+    private double Months(DateOnly day) => (day.DayNumber - Birth.DayNumber) / 30.4375;
+
+    private async Task Down(PointerEventArgs e)
+    {
+        _pid = e.PointerId;
+        try
+        {
+            var box = await JS.InvokeAsync<Box>("babyAlbum.box", _svg);
+            _left = box.Left;
+            _width = box.Width;
+            await JS.InvokeVoidAsync("babyAlbum.capture", _svg, _pid);
+        }
+        catch (JSException) { }
+        Show(e.ClientX);
+    }
+
+    private void Move(PointerEventArgs e)
+    {
+        if (e.PointerId != _pid) return;
+        Show(e.ClientX);
+    }
+
+    private void Up(PointerEventArgs e)
+    {
+        if (e.PointerId != _pid) return;
+        _pid = -1;
+    }
+
+    private void Show(double clientX)
+    {
+        if (Table is null || Series is null || _width <= 0) return;
+        var vx = Math.Clamp((clientX - _left) / _width * 320, 36, 308);
+        var months = (vx - 36) / 272 * 24;
+        GrowthEntry? snapped = null;
+        var best = 18d;
+        foreach (var entry in Entries)
+        {
+            if (Point(entry) is not { } dot) continue;
+            var gap = Math.Abs(dot.X - vx);
+            if (gap < best)
+            {
+                best = gap;
+                snapped = entry;
+            }
+        }
+        var at = months;
+        var title = $"생후 {months:0.#}개월";
+        string? recorded = null;
+        var markerY = Y(At(at).P50);
+        if (snapped is not null && DateOnly.TryParse(snapped.MeasuredOn, out var day) && Value(snapped) is double recordedValue)
+        {
+            at = Months(day);
+            vx = X(at);
+            title = Formatting.DayHeading(snapped.MeasuredOn);
+            recorded = $"기록 {recordedValue:0.#}{Unit}";
+            markerY = Y(recordedValue);
+        }
+        var refs = At(at);
+        var leftPct = Math.Clamp(vx / 320 * 100, 8, 78);
+        _tip = new Tip(
+            vx,
+            markerY,
+            title,
+            recorded,
+            $"3% {refs.P3:0.#}{Unit} · 50% {refs.P50:0.#}{Unit} · 97% {refs.P97:0.#}{Unit}",
+            $"left:{leftPct.ToString(System.Globalization.CultureInfo.InvariantCulture)}%; top:18px;");
+    }
+
+    private (double P3, double P50, double P97) At(double months)
+    {
+        var series = Series!;
+        var axis = Table!.Months;
+        if (axis.Length == 0) return (0, 0, 0);
+        if (months <= axis[0]) return (series.P3[0], series.P50[0], series.P97[0]);
+        var last = axis.Length - 1;
+        if (months >= axis[last]) return (series.P3[last], series.P50[last], series.P97[last]);
+        for (var i = 1; i < axis.Length; i++)
+        {
+            if (months > axis[i]) continue;
+            var span = axis[i] - axis[i - 1];
+            var t = span == 0 ? 0 : (months - axis[i - 1]) / span;
+            return (Mix(series.P3, i, t), Mix(series.P50, i, t), Mix(series.P97, i, t));
+        }
+        return (series.P3[last], series.P50[last], series.P97[last]);
+    }
+
+    private static double Mix(double[] values, int index, double t) =>
+        values[index - 1] + (values[index] - values[index - 1]) * t;
+
+    private sealed record Tip(double X, double Y, string Title, string? Recorded, string Reference, string Style);
+
+    private sealed class Box
+    {
+        public double Left { get; set; }
+        public double Top { get; set; }
+        public double Width { get; set; }
+        public double Height { get; set; }
+    }
 }

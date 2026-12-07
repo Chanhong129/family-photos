@@ -1,14 +1,28 @@
 using BabyAlbum.Models;
+using Microsoft.JSInterop;
 
 namespace BabyAlbum.Services;
 
 public sealed class ViewerState
 {
+    public static ViewerState? Active { get; private set; }
+
+    public ViewerState() => Active = this;
+
     public List<PhotoDto> Photos { get; private set; } = [];
     public int Index { get; private set; }
     public bool IsOpen { get; private set; }
     public bool HistoryPushed { get; set; }
     public event Action? Changed;
+
+    [JSInvokable]
+    public static void OnBrowserBack()
+    {
+        var state = Active;
+        if (state is null || !state.IsOpen) return;
+        state.HistoryPushed = false;
+        state.Close();
+    }
 
     public PhotoDto? Current =>
         IsOpen && Index >= 0 && Index < Photos.Count ? Photos[Index] : null;
@@ -29,10 +43,14 @@ public sealed class ViewerState
         Changed?.Invoke();
     }
 
-    public void Step(int delta)
+    public void Step(int delta) => SetIndex(Index + delta);
+
+    public void SetIndex(int index)
     {
         if (!IsOpen || Photos.Count == 0) return;
-        Index = (Index + delta + Photos.Count) % Photos.Count;
+        var next = Math.Clamp(index, 0, Photos.Count - 1);
+        if (next == Index) return;
+        Index = next;
         Changed?.Invoke();
     }
 

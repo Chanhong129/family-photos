@@ -7,20 +7,14 @@
 
 @if (Viewer.IsOpen && Viewer.Current is { } photo)
 {
-    <div class="viewer" @ontouchstart="TouchStart" @ontouchend="TouchEnd" @onkeydown="OnKey" tabindex="-1" @ref="_root">
+    <div class="viewer" @onkeydown="OnKey" tabindex="-1" @ref="_root">
         <div class="viewer-top">
-            <button type="button" class="icon-btn light" @onclick="RequestClose" aria-label="닫기"><Icon Name="close" /></button>
+            <button type="button" class="icon-btn light" @onclick="RequestClose" @onclick:stopPropagation="true" aria-label="닫기"><Icon Name="close" /></button>
             <span>@(Viewer.Photos.Count > 1 ? $"{Viewer.Index + 1} / {Viewer.Photos.Count}" : "")</span>
             <button type="button" class="icon-btn light" @onclick="Download" aria-label="사진 받기"><Icon Name="download" /></button>
         </div>
-        <div class="viewer-stage" @onclick="RequestClose" @ontouchend="OnPhotoTap">
-            <div class="viewer-frame" @onclick="Swallow" @onclick:stopPropagation="true">
-                <AuthImage PhotoId="@photo.Id" Variant="display" Alt="@Alt(photo)" Class="viewer-img" />
-                @if (_heart)
-                {
-                    <span class="big-heart" aria-hidden="true"><Icon Name="heart-on" /></span>
-                }
-            </div>
+        <div class="viewer-stage">
+            <PhotoCarousel Class="viewer-strip" Photos="Viewer.Photos" Index="Viewer.Index" IndexChanged="Viewer.SetIndex" OnDoubleTap="BurstLike" Heart="_heart" />
         </div>
         <div class="viewer-meta">
             @if (photo.DisplayPruned)
@@ -83,16 +77,19 @@
     private bool _editing;
     private bool _heart;
     private string _memo = "";
-    private DateTime _lastTap;
     private string? _error;
     private string? _seenId;
-    private double _sx;
-    private double _sy;
+    private bool _focused;
+    private int _burst;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (Viewer.IsOpen)
-            await _root.FocusAsync();
+        if (Viewer.IsOpen && !_focused)
+        {
+            _focused = true;
+            try { await _root.FocusAsync(); } catch (Exception) { }
+        }
+        if (!Viewer.IsOpen) _focused = false;
     }
 
     protected override void OnInitialized() => Viewer.Changed += OnChanged;
@@ -110,31 +107,22 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
-    private void Swallow() { }
-
     private async Task RequestClose()
     {
-        if (Viewer.HistoryPushed)
-        {
-            Viewer.HistoryPushed = false;
-            await JS.InvokeVoidAsync("history.back");
-            return;
-        }
-        Viewer.Close();
+        var popped = false;
+        try { popped = await JS.InvokeAsync<bool>("babyAlbum.requestClose"); }
+        catch (JSException) { }
+        if (!popped) Viewer.Close();
     }
 
-    private async Task OnPhotoTap(TouchEventArgs _)
+    private async Task BurstLike()
     {
-        var now = DateTime.UtcNow;
-        if ((now - _lastTap).TotalMilliseconds < 320)
-        {
-            _heart = true;
-            await Like();
-            StateHasChanged();
-            await Task.Delay(700);
-            _heart = false;
-        }
-        _lastTap = now;
+        var token = ++_burst;
+        _heart = true;
+        await Like(onlyLike: true);
+        StateHasChanged();
+        await Task.Delay(800);
+        if (token == _burst) _heart = false;
     }
 
     private void StartMemo()
@@ -158,25 +146,6 @@
         }
     }
 
-    private static string Alt(PhotoDto photo) =>
-        string.IsNullOrWhiteSpace(photo.Memo) ? Formatting.DayHeading(photo.TakenDate) : photo.Memo!;
-
-    private void TouchStart(TouchEventArgs e)
-    {
-        if (e.Touches.Length == 0) return;
-        _sx = e.Touches[0].ClientX;
-        _sy = e.Touches[0].ClientY;
-    }
-
-    private void TouchEnd(TouchEventArgs e)
-    {
-        if (e.ChangedTouches.Length == 0) return;
-        var dx = e.ChangedTouches[0].ClientX - _sx;
-        var dy = e.ChangedTouches[0].ClientY - _sy;
-        if (Math.Abs(dx) < 48 || Math.Abs(dx) < Math.Abs(dy)) return;
-        Viewer.Step(dx < 0 ? 1 : -1);
-    }
-
     private void OnKey(KeyboardEventArgs e)
     {
         if (e.Key == "Escape") _ = RequestClose();
@@ -184,7 +153,9 @@
         else if (e.Key == "ArrowLeft") Viewer.Step(-1);
     }
 
-    private async Task Like()
+    private Task Like() => Like(false);
+
+    private async Task Like(bool onlyLike)
     {
         if (Viewer.Current is not { } photo) return;
         if (string.IsNullOrWhiteSpace(Settings.UploaderName))
@@ -193,6 +164,7 @@
             Nav.NavigateTo("/settings?need=name");
             return;
         }
+        if (onlyLike && photo.LikedByMe) return;
         try
         {
             var result = await Api.ToggleLikeAsync(photo.Id);

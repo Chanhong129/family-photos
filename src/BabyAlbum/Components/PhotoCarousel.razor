@@ -1,0 +1,147 @@
+@inject IJSRuntime JS
+
+<div class="strip @Class" @ref="_root"
+     @onpointerdown="Down" @onpointermove="Move" @onpointerup="Up" @onpointercancel="Up">
+    <div class="strip-track" style="@TrackStyle">
+        @foreach (var photo in Photos)
+        {
+            <div class="strip-slide">
+                <AuthImage PhotoId="@photo.Id" Variant="@Variant" Alt="@Alt(photo)" />
+            </div>
+        }
+    </div>
+    @if (Heart)
+    {
+        <span class="big-heart" aria-hidden="true"><Icon Name="heart-on" /></span>
+    }
+    @if (Photos.Count > 1)
+    {
+        <div class="dots" aria-hidden="true">
+            @for (var i = 0; i < Photos.Count; i++)
+            {
+                <i class="@(i == SafeIndex ? "on" : "")"></i>
+            }
+        </div>
+        <span class="carousel-count">@(SafeIndex + 1)/@Photos.Count</span>
+    }
+</div>
+
+@code {
+    [Parameter] public IReadOnlyList<PhotoDto> Photos { get; set; } = [];
+    [Parameter] public int Index { get; set; }
+    [Parameter] public EventCallback<int> IndexChanged { get; set; }
+    [Parameter] public EventCallback OnDoubleTap { get; set; }
+    [Parameter] public bool Heart { get; set; }
+    [Parameter] public string Variant { get; set; } = "display";
+    [Parameter] public string? Class { get; set; }
+
+    private ElementReference _root;
+    private long _pid = -1;
+    private double _sx;
+    private double _sy;
+    private double _drag;
+    private bool _anim;
+    private bool _locked;
+    private DateTime _lastTap;
+    private double _width = 1;
+    private bool _measured;
+
+    private int SafeIndex => Photos.Count == 0 ? 0 : Math.Clamp(Index, 0, Photos.Count - 1);
+
+    private string TrackStyle
+    {
+        get
+        {
+            var x = (-SafeIndex * _width + _drag).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var transition = _anim ? "transform .28s cubic-bezier(.2,.8,.2,1)" : "none";
+            return $"transform: translate3d({x}px,0,0); transition: {transition}";
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_measured && !firstRender) return;
+        try
+        {
+            var width = await JS.InvokeAsync<double>("babyAlbum.boxWidth", _root);
+            if (width > 40 && Math.Abs(width - _width) > 1)
+            {
+                _width = width;
+                _measured = true;
+                StateHasChanged();
+            }
+        }
+        catch (JSException) { }
+    }
+
+    private async Task Down(PointerEventArgs e)
+    {
+        _pid = e.PointerId;
+        _sx = e.ClientX;
+        _sy = e.ClientY;
+        _drag = 0;
+        _anim = false;
+        _locked = false;
+        try
+        {
+            var width = await JS.InvokeAsync<double>("babyAlbum.boxWidth", _root);
+            if (width > 40) _width = width;
+        }
+        catch (JSException) { }
+    }
+
+    private async Task Move(PointerEventArgs e)
+    {
+        if (e.PointerId != _pid || Photos.Count < 2) return;
+        var dx = e.ClientX - _sx;
+        var dy = e.ClientY - _sy;
+        if (!_locked)
+        {
+            if (Math.Abs(dx) < 8 && Math.Abs(dy) < 8) return;
+            if (Math.Abs(dy) > Math.Abs(dx))
+            {
+                _pid = -1;
+                return;
+            }
+            _locked = true;
+            try { await JS.InvokeVoidAsync("babyAlbum.capture", _root, _pid); } catch (JSException) { }
+        }
+        var next = dx;
+        if (SafeIndex == 0 && next > 0) next *= 0.35;
+        if (SafeIndex == Photos.Count - 1 && next < 0) next *= 0.35;
+        _drag = next;
+    }
+
+    private async Task Up(PointerEventArgs e)
+    {
+        if (e.PointerId != _pid) return;
+        var dx = e.ClientX - _sx;
+        var dy = e.ClientY - _sy;
+        _pid = -1;
+        if (_locked && Photos.Count > 1 && Math.Abs(dx) > Math.Max(48, _width * 0.18))
+        {
+            var next = Math.Clamp(SafeIndex + (dx < 0 ? 1 : -1), 0, Photos.Count - 1);
+            _anim = true;
+            _drag = 0;
+            if (next != SafeIndex) await IndexChanged.InvokeAsync(next);
+            return;
+        }
+        _anim = true;
+        _drag = 0;
+        if (Math.Abs(dx) < 12 && Math.Abs(dy) < 12)
+        {
+            var now = DateTime.UtcNow;
+            if ((now - _lastTap).TotalMilliseconds < 320)
+            {
+                _lastTap = DateTime.MinValue;
+                await OnDoubleTap.InvokeAsync();
+            }
+            else
+            {
+                _lastTap = now;
+            }
+        }
+    }
+
+    private static string Alt(PhotoDto photo) => string.IsNullOrWhiteSpace(photo.Memo) ? "" : photo.Memo!;
+}

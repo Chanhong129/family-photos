@@ -27,4 +27,17 @@ public class RecordTests
         Assert.Equal(new[] { 0, 1 }, groups[0]);
         Assert.Equal(new[] { 2, 3 }, groups[1]);
     }
+
+    [Fact]
+    public void SameBatchIdGroupsEvenWhenNotAdjacent()
+    {
+        var t0 = DateTimeOffset.Parse("2026-11-26T01:00:00Z");
+        var groups = FeedBatches.Group(
+            ["batch", "dad", "batch"],
+            ["이솔맘", "아빠", "이솔맘"],
+            [t0, t0.AddHours(1), t0.AddHours(2)]);
+        Assert.Equal(2, groups.Count);
+        Assert.Equal(new[] { 0, 2 }, groups[0]);
+        Assert.Equal(new[] { 1 }, groups[1]);
+    }
 }
