@@ -148,7 +148,7 @@ export function clickInput(input) {
   input?.click();
 }
 
-export async function uploadOne(id, apiBase, accessCode, uploaderName, includeOriginal, batchId, sessionToken, deviceId, dotnet) {
+export async function uploadOne(id, apiBase, accessCode, uploaderName, batchId, sessionToken, deviceId, dotnet) {
   const item = queue.get(id);
   if (!item) return { ok: false, error: "파일을 찾지 못했어요." };
   const report = (pct) => dotnet?.invokeMethodAsync("OnProgress", id, pct);
@@ -170,18 +170,14 @@ export async function uploadOne(id, apiBase, accessCode, uploaderName, includeOr
       mediaKind: "photo",
       displayContentType: prepared.display.type || "image/jpeg",
       thumbContentType: prepared.thumb.type || "image/jpeg",
-      originalContentType: includeOriginal ? fileType(item.file) : null,
+      originalContentType: null,
       batchId: batchId || null,
     };
     const created = await postJson(apiBase, "api/photos", meta, headers);
     if (!created.ok) return created;
     const photoId = created.body.id;
     await putBlob(apiBase, `api/photos/${photoId}/content?variant=display`, prepared.display, headers, (p) => report(22 + Math.round(p * 48)));
-    await putBlob(apiBase, `api/photos/${photoId}/content?variant=thumb`, prepared.thumb, headers, (p) => report(70 + Math.round(p * (includeOriginal ? 8 : 20))));
-    if (includeOriginal) {
-      const original = item.file.type ? item.file : new File([item.file], item.file.name, { type: fileType(item.file) });
-      await putBlob(apiBase, `api/photos/${photoId}/content?variant=original`, original, headers, (p) => report(80 + Math.round(p * 15)));
-    }
+    await putBlob(apiBase, `api/photos/${photoId}/content?variant=thumb`, prepared.thumb, headers, (p) => report(70 + Math.round(p * 20)));
     const done = await postJson(apiBase, `api/photos/${photoId}/complete`, {}, headers);
     if (!done.ok) return done;
     queue.delete(id);

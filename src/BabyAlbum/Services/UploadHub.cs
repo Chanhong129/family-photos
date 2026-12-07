@@ -28,7 +28,7 @@ public sealed class UploadHub : IAsyncDisposable
         if (string.IsNullOrWhiteSpace(_settings.SessionToken) || string.IsNullOrWhiteSpace(_settings.UploaderName)) return;
         var pending = await RestoreAsync();
         if (pending.Count == 0 || Running) return;
-        await RunAsync(pending, includeOriginal: false, batchId: Guid.NewGuid().ToString());
+        await RunAsync(pending, Guid.NewGuid().ToString());
     }
 
     public async Task<List<string>> RestoreAsync()
@@ -38,7 +38,7 @@ public sealed class UploadHub : IAsyncDisposable
         return rows.Select(row => row.Id).Where(id => !string.IsNullOrEmpty(id)).ToList()!;
     }
 
-    public async Task<UploadRun> RunAsync(IReadOnlyList<string> ids, bool includeOriginal, string batchId)
+    public async Task<UploadRun> RunAsync(IReadOnlyList<string> ids, string batchId)
     {
         if (ids.Count == 0) return new UploadRun(0, null);
         await _gate.WaitAsync();
@@ -67,7 +67,7 @@ public sealed class UploadHub : IAsyncDisposable
             {
                 var result = await mod.InvokeAsync<JsUploadResult>(
                     "uploadOne", id, _settings.ApiBase, _settings.AccessCode, _settings.UploaderName,
-                    includeOriginal, batchId, _settings.SessionToken, _settings.DeviceId, _self);
+                    batchId, _settings.SessionToken, _settings.DeviceId, _self);
                 if (!result.Ok)
                 {
                     Message = string.IsNullOrWhiteSpace(result.Error) ? "사진을 올리지 못했어요." : result.Error;

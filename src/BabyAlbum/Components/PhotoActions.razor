@@ -1,0 +1,158 @@
+@inject PhotoApi Api
+@inject LocalSettings Settings
+@inject NavigationManager Nav
+
+<div class="photo-actions">
+    @if (Settings.CanEdit(Photo.MemberId, Photo.UploaderName) && _editing)
+    {
+        <form class="comment-form" @onsubmit="SaveMemo" @onsubmit:preventDefault>
+            <input @bind="_memo" maxlength="140" aria-label="메모" />
+            <button class="btn small" type="submit">저장</button>
+        </form>
+    }
+    else if (!string.IsNullOrWhiteSpace(Photo.Memo) && !Settings.CanEdit(Photo.MemberId, Photo.UploaderName))
+    {
+        <p class="memo"><strong>@Photo.UploaderName</strong> @Photo.Memo</p>
+    }
+    @if (_error is not null)
+    {
+        <p class="error">@_error</p>
+    }
+    <div class="actions">
+        <button type="button" class="@(Photo.LikedByMe ? "on" : "")" @onclick="Like" aria-label="좋아요">
+            <Icon Name="@(Photo.LikedByMe ? "heart-on" : "heart")" />
+            <span>@Photo.LikeCount</span>
+        </button>
+        <button type="button" @onclick="ToggleComments" aria-label="댓글">
+            <Icon Name="chat" />
+            <span>@Photo.CommentCount</span>
+        </button>
+        <button type="button" @onclick="Download" aria-label="사진 받기"><Icon Name="download" /></button>
+        @if (Settings.CanEdit(Photo.MemberId, Photo.UploaderName))
+        {
+            <button type="button" @onclick="StartMemo" aria-label="메모 고치기"><Icon Name="pencil" /></button>
+        }
+        @if (Settings.IsAdmin)
+        {
+            <button type="button" class="push danger" @onclick="AskDelete" aria-label="이 사진 지우기"><Icon Name="trash" /></button>
+        }
+    </div>
+    <CommentPanel PhotoId="@Photo.Id" Open="_comments" CountChanged="OnCount" />
+    @if (_confirm)
+    {
+        <div class="confirm">
+            <p>이 사진을 지울까요? 댓글과 좋아요도 함께 사라져요.</p>
+            <div class="row">
+                <button type="button" class="btn" @onclick="() => _confirm = false">취소</button>
+                <button type="button" class="btn danger" @onclick="Delete" disabled="@_busy">지우기</button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public PhotoDto Photo { get; set; } = new();
+    [Parameter] public EventCallback OnDeleted { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private bool _comments;
+    private bool _confirm;
+    private bool _busy;
+    private bool _editing;
+    private string _memo = "";
+    private string? _error;
+    private string? _photoId;
+
+    protected override void OnParametersSet()
+    {
+        if (_photoId == Photo.Id) return;
+        _photoId = Photo.Id;
+        _comments = false;
+        _confirm = false;
+        _editing = false;
+        _error = null;
+    }
+
+    private async Task Like()
+    {
+        if (string.IsNullOrWhiteSpace(Settings.UploaderName))
+        {
+            Nav.NavigateTo("/settings?need=name");
+            return;
+        }
+        try
+        {
+            var result = await Api.ToggleLikeAsync(Photo.Id);
+            Photo.LikedByMe = result.Liked;
+            Photo.LikeCount = result.LikeCount;
+            _error = null;
+            await OnChanged.InvokeAsync();
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void ToggleComments() => _comments = !_comments;
+
+    private void OnCount(int count) => Photo.CommentCount = count;
+
+    private async Task Download()
+    {
+        try
+        {
+            await Api.DownloadAsync(Photo);
+            _error = null;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void StartMemo()
+    {
+        _memo = Photo.Memo ?? "";
+        _editing = true;
+    }
+
+    private async Task SaveMemo()
+    {
+        try
+        {
+            await Api.UpdateMemoAsync(Photo.Id, _memo);
+            Photo.Memo = string.IsNullOrWhiteSpace(_memo) ? null : _memo.Trim();
+            _editing = false;
+            _error = null;
+            await OnChanged.InvokeAsync();
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void AskDelete() => _confirm = true;
+
+    private async Task Delete()
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            await Api.DeleteAsync(Photo.Id);
+            _confirm = false;
+            _error = null;
+            await OnDeleted.InvokeAsync();
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}
