@@ -1,5 +1,6 @@
 @page "/day/{Date}"
 @inject PhotoApi Api
+@inject BrowseState Browse
 
 <PageTitle>그날의 사진</PageTitle>
 
@@ -70,7 +71,7 @@
         try
         {
             var page = await Api.ListAsync(Date, null, 100, "asc");
-            _items.AddRange(page.Items);
+            foreach (var photo in page.Items) _items.Add(Browse.Adopt(photo));
             var marks = await Api.GetMilestonesAsync(day.ToString("yyyy-MM-dd"), day.AddDays(1).ToString("yyyy-MM-dd"));
             _marks.AddRange(marks.Items);
             Rebuild();

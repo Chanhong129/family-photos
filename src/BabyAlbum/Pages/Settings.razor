@@ -16,13 +16,6 @@
     <p class="who-line"><span class="avatar">@Formatting.Initial(Prefs.UploaderName)</span> @Prefs.UploaderName @(Prefs.IsAdmin ? "· 관리자" : "")</p>
     <button type="button" class="btn" @onclick="Logout">로그아웃</button>
 
-    <h2>우리 아이</h2>
-    <label for="child">부르는 이름</label>
-    <input id="child" maxlength="20" @bind="_child" placeholder="딸" />
-    <label for="birth">생일</label>
-    <input id="birth" type="date" value="@_birth" @onchange="e => _birth = e.Value?.ToString() ?? _birth" />
-    <button type="button" class="btn" @onclick="SaveFamily">가족 설정 저장</button>
-
     <h2>화면</h2>
     <div class="segment" role="radiogroup" aria-label="화면 테마">
         <button type="button" class="@(Prefs.Theme == "light" ? "on" : "")" @onclick='() => Theme("light")'><Icon Name="sun" /> 밝게</button>
@@ -146,8 +139,6 @@
     [SupplyParameterFromQuery(Name = "need")]
     public string? Need { get; set; }
 
-    private string _child = "딸";
-    private string _birth = "2026-08-14";
     private StorageInfo? _storage;
     private string? _storageError;
     private string? _pruneNote;
@@ -162,8 +153,6 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _child = Prefs.ChildName;
-        _birth = Prefs.BirthDate.ToString("yyyy-MM-dd");
         await Reload();
         await LoadMembers();
     }
@@ -179,16 +168,6 @@
         {
             _storageError = ex.Message;
         }
-    }
-
-    private async Task SaveFamily()
-    {
-        try
-        {
-            var saved = await Api.SaveFamilyAsync(_birth, _child);
-            Prefs.ApplyFamily(saved.BirthDate, saved.ChildName);
-        }
-        catch (ApiException ex) { _storageError = ex.Message; }
     }
 
     private async Task LoadMembers()

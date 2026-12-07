@@ -12,7 +12,7 @@ public class RecapSelectionTests
         var picked = RecapSelection.Pick(12, priority);
         Assert.Equal(12, picked.Count);
         Assert.Equal(Enumerable.Range(0, 12), picked);
-        Assert.Equal(30, RecapSelection.MaxPhotos);
+        Assert.Equal(60, RecapSelection.MaxPhotos);
     }
 
     [Fact]
@@ -33,10 +33,10 @@ public class RecapSelectionTests
     [Fact]
     public void SpreadsFavoritesWhenTheyExceedTheCap()
     {
-        var priority = Enumerable.Repeat(true, 40).ToList();
-        var picked = RecapSelection.Pick(40, priority);
-        Assert.Equal(30, picked.Count);
+        var priority = Enumerable.Repeat(true, 90).ToList();
+        var picked = RecapSelection.Pick(90, priority);
+        Assert.Equal(60, picked.Count);
         Assert.Equal(0, picked[0]);
-        Assert.Equal(39, picked[^1]);
+        Assert.Equal(89, picked[^1]);
     }
 }

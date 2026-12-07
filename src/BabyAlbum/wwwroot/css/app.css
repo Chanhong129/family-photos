@@ -564,6 +564,8 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
 .intro .btn.primary { margin-top: 0.6rem; }
 
 .login { min-height: 100dvh; padding: calc(12vh + env(safe-area-inset-top)) 1.3rem 2rem; max-width: 460px; margin: 0 auto; }
+.code-field { display: flex; align-items: center; gap: 0.25rem; }
+.code-field input { flex: 1; min-width: 0; }
 .login .brand { font-size: 2.4rem; }
 .login-copy { color: var(--muted); margin-bottom: 0.6rem; }
 .or { text-align: center; color: var(--muted); font-size: 0.85rem; }

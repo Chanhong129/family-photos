@@ -100,7 +100,7 @@
         try
         {
             var page = await Api.ListAsync(null, _cursor, 12, "desc", "uploaded");
-            _items.AddRange(page.Items);
+            foreach (var photo in page.Items) _items.Add(Browse.Adopt(photo));
             _cursor = page.NextCursor;
             _hasMore = page.NextCursor is not null;
             Rebuild();

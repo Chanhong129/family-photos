@@ -10,9 +10,9 @@
             <button class="btn small" type="submit">저장</button>
         </form>
     }
-    else if (!string.IsNullOrWhiteSpace(Photo.Memo) && !Settings.CanEdit(Photo.MemberId, Photo.UploaderName))
+    else if (!string.IsNullOrWhiteSpace(Photo.Memo))
     {
-        <p class="memo"><strong>@Photo.UploaderName</strong> @Photo.Memo</p>
+        <p class="memo">@Photo.Memo</p>
     }
     @if (_error is not null)
     {

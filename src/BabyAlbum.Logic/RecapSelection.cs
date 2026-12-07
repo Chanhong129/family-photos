@@ -2,10 +2,10 @@ namespace BabyAlbum.Logic;
 
 public static class RecapSelection
 {
-    public const int MaxPhotos = 30;
+    public const int MaxPhotos = 60;
 
     /// <summary>
-    /// 날짜순으로 고릅니다. 기간 사진이 30장을 넘으면 기간에 고르게 펼치고, 좋아요와 첫 순간 사진은 그 자리에 끼워 넣습니다.
+    /// 날짜순으로 고릅니다. 기간 사진이 60장을 넘으면 기간에 고르게 펼치고, 좋아요와 첫 순간 사진은 그 자리에 끼워 넣습니다.
     /// </summary>
     public static List<int> Pick(int count, IReadOnlyList<bool> priority)
     {
