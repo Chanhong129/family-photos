@@ -12,17 +12,12 @@
 
     <p class="who-line"><span class="avatar">@Formatting.Initial(Settings.UploaderName)</span> @Settings.UploaderName 님으로 올려요.</p>
 
-    <div class="drop" @ref="_drop">
+    <div class="drop" @ref="_drop" @onclick="Pick">
         <Icon Name="plus" />
         <p>사진을 놓거나 선택하세요</p>
-        <button type="button" class="btn" @onclick="Pick">사진 선택</button>
-        <input @ref="_input" class="sr-only" type="file" accept="image/*,.heic,.heif" multiple />
+        <button type="button" class="btn" @onclick="Pick" @onclick:stopPropagation="true">사진 선택</button>
+        <input @ref="_input" class="sr-only" type="file" accept="image/*,.heic,.heif" multiple @onclick:stopPropagation="true" />
     </div>
-
-    <label class="check">
-        <input type="checkbox" @bind="_original" />
-        <span>원본도 함께 보관 <em>용량을 더 써요. 가족 백업이 있으면 끄고 두세요.</em></span>
-    </label>
 
     @if (_error is not null)
     {
@@ -83,7 +78,6 @@
     private IJSObjectReference? _mod;
     private DotNetObjectReference<Upload>? _self;
     private string _name = "";
-    private bool _original;
     private bool _running;
     private string? _error;
     private bool _bound;
@@ -175,7 +169,7 @@
         foreach (var item in ready) item.Status = "uploading";
         try
         {
-            var run = await Hub.RunAsync(ready.Select(item => item.Id!).ToList(), _original, batchId);
+            var run = await Hub.RunAsync(ready.Select(item => item.Id!).ToList(), batchId);
             if (_alive)
             {
                 var done = 0;

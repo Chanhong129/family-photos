@@ -23,11 +23,11 @@
         <button type="button" class="btn primary" @onclick="Play">이야기 보기</button>
     </section>
 }
-else
+else if (_slide is not null)
 {
-    <section class="story recap" @ref="_story" @onpointerdown="Down" @onpointerup="Up" @onpointercancel="Up">
-        <div class="story-bars">
-            @for (var i = 0; i < Frames; i++)
+    <section class="story recap tone-@(_frame % 6)" data-kind="@_slide.Kind" data-shape="@_slide.Shape" @ref="_story" @onpointerdown="Down" @onpointerup="Up" @onpointercancel="Up">
+        <div class="story-bars" aria-hidden="true">
+            @for (var i = 0; i < _slides.Count; i++)
             {
                 <span class="@(i < _frame ? "done" : "")">
                     @if (i == _frame)
@@ -38,90 +38,57 @@ else
             }
         </div>
         <button type="button" class="icon-btn light story-x" @onclick="Close" @onpointerdown:stopPropagation="true" aria-label="닫기"><Icon Name="close" /></button>
-        @if (_frame == 0)
-        {
-            <div class="story-card title-card" @key="_frame">
-                @if (_photos.FirstOrDefault() is { } titleCover)
-                {
-                    <AuthImage PhotoId="@titleCover.Id" Variant="display" Alt="" Class="story-photo ken" />
-                }
-                <div class="story-caption">
-                    <p class="eyebrow">@RangeLabel</p>
-                    <h1>@Heading</h1>
+        <div class="story-card kind-@_slide.Kind" @key="_frame">
+            @if (_slide.Kind is "photo" or "best")
+            {
+                <div class="story-frame">
+                    <AuthImage PhotoId="@_slide.Photos[0].Id" Variant="display" Alt="" Class="story-blur" />
+                    <AuthImage PhotoId="@_slide.Photos[0].Id" Variant="display" Alt="@_slide.Photos[0].Memo" Class="@(_reduce ? "story-fit" : "story-fit ken")" />
                 </div>
-            </div>
-        }
-        else if (_frame == 1)
-        {
-            <div class="story-card" @key="_frame">
-                @if (_photos.FirstOrDefault() is { } statCover)
-                {
-                    <AuthImage PhotoId="@statCover.Id" Variant="display" Alt="" Class="story-photo ken" />
-                }
-                <div class="story-caption">
-                    <p class="eyebrow">이 기간</p>
-                    <h1>@($"사진 {_photos.Count}장")</h1>
-                    <p>@($"좋아요는 모두 {_photos.Sum(photo => photo.LikeCount)}번.")</p>
-                    <p>@($"첫 순간은 {_milestones.Count}가지를 남겼어요.")</p>
-                    <p>@_growthLine</p>
+            }
+            else if (_slide.Kind == "collage")
+            {
+                <div class="story-collage">
+                    @foreach (var photo in _slide.Photos)
+                    {
+                        <div class="cell">
+                            <AuthImage PhotoId="@photo.Id" Variant="thumb" Alt="" Class="story-blur" />
+                            <AuthImage PhotoId="@photo.Id" Variant="thumb" Alt="" Class="story-fit" />
+                        </div>
+                    }
                 </div>
-            </div>
-        }
-        else if (_frame == 2)
-        {
-            <div class="story-card" @key="_frame">
-                @if (_top is not null)
+            }
+            <div class="story-copy @(_slide.Kind == "stat" ? "stat-card" : "story-caption")">
+                @if (!string.IsNullOrEmpty(_slide.Eyebrow))
                 {
-                    <AuthImage PhotoId="@_top.Id" Variant="display" Alt="@_top.Memo" Class="story-photo ken" />
-                    <div class="story-caption">
-                        <p class="eyebrow">가장 많이 사랑받은 사진</p>
-                        <h1>@_top.Memo</h1>
-                        <p>좋아요 @_top.LikeCount</p>
-                    </div>
+                    <p class="eyebrow">@_slide.Eyebrow</p>
                 }
-                else
+                @if (_slide.Number is int)
                 {
-                    <div class="story-caption"><h1>이 기간의 사진이 없어요</h1></div>
+                    <p class="stat-num">@Shown(_slide)</p>
+                }
+                @if (!string.IsNullOrEmpty(_slide.Title))
+                {
+                    <h1>@_slide.Title</h1>
+                }
+                @if (!string.IsNullOrEmpty(_slide.Body))
+                {
+                    <p>@_slide.Body</p>
                 }
             </div>
-        }
-        else if (_frame == 3)
-        {
-            <div class="story-card montage" @key="_frame">
-                @foreach (var photo in _photos.Take(4))
-                {
-                    <AuthImage PhotoId="@photo.Id" Variant="thumb" Alt="" />
-                }
-                <div class="story-caption"><p class="eyebrow">한 장의 흐름</p><h1>이렇게 지나갔어요</h1></div>
-            </div>
-        }
-        else
-        {
-            <div class="story-card title-card" @key="_frame">
-                @if (_photos.FirstOrDefault() is { } endCover)
-                {
-                    <AuthImage PhotoId="@endCover.Id" Variant="display" Alt="" Class="story-photo ken" />
-                }
-                <div class="story-caption">
-                    <p class="eyebrow">다음에도</p>
-                    <h1>@($"우리 {Settings.ChildName}의 하루를 모아 둘게요")</h1>
-                </div>
-            </div>
-        }
+        </div>
     </section>
 }
 
 @code {
-    private const int Frames = 5;
+    private const int SlideMs = 3200;
     private readonly List<PhotoDto> _photos = [];
-    private readonly List<MilestoneDto> _milestones = [];
-    private readonly List<GrowthEntry> _growth = [];
-    private PhotoDto? _top;
-    private string _growthLine = "이 기간 성장 기록은 없어요.";
+    private readonly List<Slide> _slides = [];
     private string _from = "";
     private string _to = "";
     private string _preset = "30";
     private bool _playing;
+    private bool _reduce;
     private int _frame;
     private double _progress;
     private bool _paused;
@@ -132,22 +99,14 @@ else
     private ElementReference _story;
     private CancellationTokenSource _cts = new();
 
-    private string RangeLabel => $"{Pretty(_from)} – {Pretty(_to)}";
+    private Slide? _slide => _frame >= 0 && _frame < _slides.Count ? _slides[_frame] : null;
 
-    private string Heading
+    protected override async Task OnInitializedAsync()
     {
-        get
-        {
-            if (!DateOnly.TryParse(_from, out var start) || !DateOnly.TryParse(_to, out var end))
-                return $"우리 {Settings.ChildName}의 이야기";
-            var monthEnd = new DateOnly(start.Year, start.Month, DateTime.DaysInMonth(start.Year, start.Month));
-            if (start.Day == 1 && end == monthEnd)
-                return $"{start.Year}년 {start.Month}월, 우리 {Settings.ChildName}의 한 달";
-            return $"{start.Year}년 {start.Month}월 {start.Day}일–{end.Month}월 {end.Day}일, 우리 {Settings.ChildName}의 이야기";
-        }
+        Apply("30");
+        try { _reduce = await JS.InvokeAsync<bool>("babyAlbum.reducedMotion"); }
+        catch (JSException) { }
     }
-
-    protected override void OnInitialized() => Apply("30");
 
     private void Apply(string preset)
     {
@@ -191,17 +150,19 @@ else
         _from = start.ToString("yyyy-MM-dd");
         _to = end.ToString("yyyy-MM-dd");
         _photos.Clear();
-        _milestones.Clear();
-        _growth.Clear();
+        _slides.Clear();
         _frame = 0;
         _progress = 0;
+        var milestones = new List<MilestoneDto>();
+        var growth = new List<GrowthEntry>();
         try
         {
             string? cursor = null;
             var stop = false;
-            for (var pageNo = 0; pageNo < 6 && !stop; pageNo++)
+            for (var pageNo = 0; pageNo < 40 && !stop; pageNo++)
             {
                 var page = await Api.ListAsync(null, cursor, 60, "desc", "taken");
+                if (page.Items.Count == 0) break;
                 foreach (var photo in page.Items)
                 {
                     if (string.CompareOrdinal(photo.TakenDate, _to) > 0) continue;
@@ -213,52 +174,183 @@ else
                     _photos.Add(photo);
                 }
                 cursor = page.NextCursor;
-                if (cursor is null) break;
+                if (cursor is null || stop) break;
             }
-            _top = _photos.OrderByDescending(photo => photo.LikeCount).ThenByDescending(photo => photo.TakenAt).FirstOrDefault();
+            _photos.Reverse();
             var marks = await Api.GetMilestonesAsync(start.ToString("yyyy-MM-dd"), end.AddDays(1).ToString("yyyy-MM-dd"));
-            _milestones.AddRange(marks.Items);
-            var growth = await Api.GetGrowthAsync();
-            _growth.AddRange(growth.Items);
-            _growthLine = DescribeGrowth();
+            milestones.AddRange(marks.Items);
+            var chart = await Api.GetGrowthAsync();
+            growth.AddRange(chart.Items);
         }
         catch (ApiException) { }
+
+        var momentIds = milestones.Select(item => item.PhotoId).Where(id => !string.IsNullOrEmpty(id)).ToHashSet();
+        var priority = _photos.Select(photo => photo.LikeCount > 0 || momentIds.Contains(photo.Id)).ToList();
+        var indexes = RecapSelection.Pick(_photos.Count, priority);
+        var chosen = indexes.Select(index => _photos[index]).ToList();
+        BuildSlides(chosen, milestones, growth);
         _playing = true;
         _cts.Cancel();
         _cts = new CancellationTokenSource();
         _ = Run(_cts.Token);
     }
 
-    private string DescribeGrowth()
+    private void BuildSlides(List<PhotoDto> photos, List<MilestoneDto> milestones, List<GrowthEntry> growth)
     {
-        var latest = _growth.Where(item => string.CompareOrdinal(item.MeasuredOn, _from) >= 0 && string.CompareOrdinal(item.MeasuredOn, _to) <= 0)
-            .OrderBy(item => item.MeasuredOn).LastOrDefault();
-        if (latest is null) return "이 기간 성장 기록은 없어요.";
-        var previous = _growth.Where(item => string.CompareOrdinal(item.MeasuredOn, latest.MeasuredOn) < 0)
+        var child = string.IsNullOrWhiteSpace(Settings.ChildName) ? "우리" : Settings.ChildName;
+        _slides.Add(new Slide("title", _preset == "30" ? $"{child}의 지난 30일" : Heading, RangeLabel, null, null, []));
+
+        var photoSlides = PhotoSlides(photos, milestones);
+        var stats = StatSlides(photos, milestones, growth);
+        _slides.AddRange(stats.Take(2));
+        if (photoSlides.Count > 0) _slides.Add(photoSlides[0]);
+        _slides.AddRange(stats.Skip(2).Take(2));
+        if (photoSlides.Count > 1) _slides.Add(photoSlides[1]);
+        _slides.AddRange(stats.Skip(4));
+        if (photoSlides.Count > 2) _slides.AddRange(photoSlides.Skip(2));
+        _slides.Add(new Slide("close", "다음에 또 만나요", $"{child}의 이야기를 여기 모아 둘게요", CloseBody(photos, milestones), null, photos.Take(1).ToList()));
+    }
+
+    private List<Slide> StatSlides(List<PhotoDto> photos, List<MilestoneDto> milestones, List<GrowthEntry> growth)
+    {
+        var slides = new List<Slide>();
+        if (photos.Count > 0)
+            slides.Add(new Slide("stat", "장을 남겼어요", "올린 사진", null, photos.Count, []));
+        var days = photos.Select(photo => photo.TakenDate).Distinct().Count();
+        if (days > 0)
+            slides.Add(new Slide("stat", "날에 사진이 있어요", "사진이 있는 날", null, days, []));
+        var topName = photos.Where(photo => !string.IsNullOrWhiteSpace(photo.UploaderName))
+            .GroupBy(photo => photo.UploaderName)
+            .Select(group => new { group.Key, Count = group.Count(), Likes = group.Sum(photo => photo.LikeCount) })
+            .OrderByDescending(item => item.Count).ThenByDescending(item => item.Likes).FirstOrDefault();
+        if (topName is not null)
+            slides.Add(new Slide("stat", topName.Key, "가장 많이 올린 사람", $"{topName.Count}장", topName.Count, []));
+        var best = photos.Where(photo => photo.LikeCount > 0).OrderByDescending(photo => photo.LikeCount).ThenBy(photo => photo.TakenDate).FirstOrDefault();
+        if (best is not null)
+            slides.Add(new Slide("stat", "번 좋아요", "가장 사랑받은 사진", string.IsNullOrWhiteSpace(best.Memo) ? Pretty(best.TakenDate) : best.Memo, best.LikeCount, []));
+        if (milestones.Count > 0)
+        {
+            var names = string.Join(" · ", milestones.Select(item => item.Title).Where(title => !string.IsNullOrWhiteSpace(title)).Take(4));
+            slides.Add(new Slide("stat", "가지 첫 순간", "이 기간의 첫 순간", names, milestones.Count, []));
+        }
+        if (GrowthLine(growth) is { } line)
+            slides.Add(new Slide("stat", "성장", "쑥쑥", line, null, []));
+        return slides;
+    }
+
+    private List<Slide> PhotoSlides(List<PhotoDto> photos, List<MilestoneDto> milestones)
+    {
+        var momentOf = milestones.Where(item => !string.IsNullOrEmpty(item.PhotoId)).GroupBy(item => item.PhotoId!).ToDictionary(group => group.Key, group => group.First().Title);
+        var best = photos.Where(photo => photo.LikeCount > 0).OrderByDescending(photo => photo.LikeCount).ThenBy(photo => photo.TakenDate).FirstOrDefault();
+        var slides = new List<Slide>();
+        var buffer = new List<PhotoDto>();
+        void Flush()
+        {
+            if (buffer.Count == 0) return;
+            if (buffer.Count == 1) slides.Add(PhotoSlide(buffer[0], momentOf));
+            else slides.Add(new Slide("collage", "이렇게 지나갔어요", $"{buffer.Count}장", null, null, buffer.ToList()));
+            buffer.Clear();
+        }
+        foreach (var photo in photos)
+        {
+            var landscape = photo.Width is int w && photo.Height is int h && w > h;
+            var moment = momentOf.ContainsKey(photo.Id);
+            if (best is not null && photo.Id == best.Id)
+            {
+                Flush();
+                slides.Add(new Slide("best", string.IsNullOrWhiteSpace(photo.Memo) ? "이 순간" : photo.Memo!, "가장 사랑받은 순간", $"{Pretty(photo.TakenDate)} · 좋아요 {photo.LikeCount}", null, [photo]) { Shape = ShapeOf(photo) });
+                continue;
+            }
+            if (landscape || moment)
+            {
+                Flush();
+                slides.Add(PhotoSlide(photo, momentOf));
+                continue;
+            }
+            buffer.Add(photo);
+            if (buffer.Count == 4) Flush();
+        }
+        Flush();
+        return slides;
+    }
+
+    private static Slide PhotoSlide(PhotoDto photo, Dictionary<string, string> momentOf)
+    {
+        momentOf.TryGetValue(photo.Id, out var moment);
+        var title = !string.IsNullOrWhiteSpace(photo.Memo) ? photo.Memo! : moment ?? photo.UploaderName;
+        return new Slide("photo", title, moment ?? Pretty(photo.TakenDate), string.IsNullOrWhiteSpace(photo.Memo) ? null : Pretty(photo.TakenDate), null, [photo]) { Shape = ShapeOf(photo) };
+    }
+
+    private static string ShapeOf(PhotoDto photo) =>
+        photo.Width is int w && photo.Height is int h && w > h ? "landscape" : "portrait";
+
+    private string? GrowthLine(List<GrowthEntry> growth)
+    {
+        var inRange = growth.Where(item => string.CompareOrdinal(item.MeasuredOn, _from) >= 0 && string.CompareOrdinal(item.MeasuredOn, _to) <= 0)
+            .OrderBy(item => item.MeasuredOn).ToList();
+        var latest = inRange.LastOrDefault();
+        if (latest is null) return null;
+        var previous = growth.Where(item => string.CompareOrdinal(item.MeasuredOn, latest.MeasuredOn) < 0)
             .OrderByDescending(item => item.MeasuredOn).FirstOrDefault();
-        if (previous is null) return "첫 성장 기록을 남겼어요.";
-        var bits = new List<string>();
+        if (previous is null)
+        {
+            var bits = new List<string>();
+            if (latest.HeightCm is not null) bits.Add($"키 {latest.HeightCm:0.#}cm");
+            if (latest.WeightKg is not null) bits.Add($"몸무게 {latest.WeightKg:0.#}kg");
+            if (latest.HeadCm is not null) bits.Add($"머리둘레 {latest.HeadCm:0.#}cm");
+            return bits.Count == 0 ? null : string.Join(" · ", bits);
+        }
+        var delta = new List<string>();
         if (latest.HeightCm is not null && previous.HeightCm is not null)
-            bits.Add($"키 {latest.HeightCm.Value - previous.HeightCm.Value:0.#}cm");
+            delta.Add($"키 {latest.HeightCm.Value - previous.HeightCm.Value:0.#}cm");
         if (latest.WeightKg is not null && previous.WeightKg is not null)
-            bits.Add($"몸무게 {latest.WeightKg.Value - previous.WeightKg.Value:0.#}kg");
+            delta.Add($"몸무게 {latest.WeightKg.Value - previous.WeightKg.Value:0.#}kg");
         if (latest.HeadCm is not null && previous.HeadCm is not null)
-            bits.Add($"머리둘레 {latest.HeadCm.Value - previous.HeadCm.Value:0.#}cm");
-        return bits.Count == 0 ? "이 기간 성장을 적었어요." : $"이전보다 {string.Join(", ", bits)} 자랐어요.";
+            delta.Add($"머리둘레 {latest.HeadCm.Value - previous.HeadCm.Value:0.#}cm");
+        return delta.Count == 0 ? null : $"이전보다 {string.Join(", ", delta)}";
+    }
+
+    private static string CloseBody(List<PhotoDto> photos, List<MilestoneDto> milestones)
+    {
+        if (photos.Count == 0 && milestones.Count == 0) return "이 기간에 남긴 사진이 없어요.";
+        return $"사진 {photos.Count}장, 첫 순간 {milestones.Count}가지.";
+    }
+
+    private string RangeLabel => $"{Pretty(_from)} – {Pretty(_to)}";
+
+    private string Heading
+    {
+        get
+        {
+            if (!DateOnly.TryParse(_from, out var start) || !DateOnly.TryParse(_to, out var end))
+                return "우리의 이야기";
+            var monthEnd = new DateOnly(start.Year, start.Month, DateTime.DaysInMonth(start.Year, start.Month));
+            if (start.Day == 1 && end == monthEnd)
+                return $"{start.Year}년 {start.Month}월";
+            return $"{start.Month}월 {start.Day}일–{end.Month}월 {end.Day}일";
+        }
+    }
+
+    private int Shown(Slide slide)
+    {
+        if (slide.Number is not int number) return 0;
+        if (_reduce) return number;
+        var t = Math.Clamp(_progress / 35d, 0, 1);
+        return (int)Math.Round(number * t);
     }
 
     private async Task Run(CancellationToken token)
     {
         try
         {
-            while (!token.IsCancellationRequested && _playing && _frame < Frames)
+            while (!token.IsCancellationRequested && _playing && _frame < _slides.Count)
             {
                 await Task.Delay(50, token);
                 if (_paused) continue;
-                _progress += 50d / 3200d * 100d;
+                _progress += 50d / SlideMs * 100d;
                 if (_progress >= 100)
                 {
-                    if (_frame >= Frames - 1)
+                    if (_frame >= _slides.Count - 1)
                     {
                         _progress = 100;
                         await InvokeAsync(StateHasChanged);
@@ -301,7 +393,7 @@ else
 
     private void Next()
     {
-        if (_frame < Frames - 1)
+        if (_frame < _slides.Count - 1)
         {
             _frame++;
             _progress = 0;
@@ -327,5 +419,26 @@ else
     {
         public double Left { get; set; }
         public double Width { get; set; }
+    }
+
+    private sealed class Slide
+    {
+        public Slide(string kind, string title, string? eyebrow, string? body, int? number, List<PhotoDto> photos)
+        {
+            Kind = kind;
+            Title = title;
+            Eyebrow = eyebrow;
+            Body = body;
+            Number = number;
+            Photos = photos;
+        }
+
+        public string Kind { get; }
+        public string Title { get; }
+        public string? Eyebrow { get; }
+        public string? Body { get; }
+        public int? Number { get; }
+        public List<PhotoDto> Photos { get; }
+        public string Shape { get; set; } = "";
     }
 }

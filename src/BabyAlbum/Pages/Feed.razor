@@ -37,19 +37,7 @@
                            IndexChanged="i => SetIndex(current.Key, i)"
                            OnDoubleTap="() => Burst(current)"
                            Heart="@(_heartPost == current.Key)" />
-            <div class="actions">
-                <button type="button" class="@(photo.LikedByMe ? "on" : "")" @onclick="() => Like(photo, false)" aria-label="좋아요">
-                    <Icon Name="@(photo.LikedByMe ? "heart-on" : "heart")" />
-                </button>
-                <button type="button" @onclick="() => Toggle(photo.Id)" aria-label="댓글"><Icon Name="chat" /></button>
-                <button type="button" class="push" @onclick="() => Download(photo)" aria-label="사진 받기"><Icon Name="download" /></button>
-            </div>
-            <p class="like-line">좋아요 @current.Items.Sum(item => item.LikeCount)</p>
-            @if (!string.IsNullOrWhiteSpace(photo.Memo))
-            {
-                <p class="memo"><strong>@photo.UploaderName</strong> @photo.Memo</p>
-            }
-            <CommentPanel PhotoId="@photo.Id" Open="@(_open == photo.Id)" CountChanged="count => photo.CommentCount = count" />
+            <PhotoActions Photo="photo" OnDeleted="() => RemovePhoto(photo)" OnChanged="RememberFeed" />
         </article>
     }
     @if (_loading)
@@ -70,7 +58,6 @@
     private bool _loading;
     private bool _observing;
     private string? _error;
-    private string? _open;
     private string? _heartPost;
     private int _burst;
     private int? _scroll;
@@ -193,12 +180,11 @@
         }
     }
 
-    private void Toggle(string id) => _open = _open == id ? null : id;
-
-    private async Task Download(PhotoDto photo)
+    private void RemovePhoto(PhotoDto photo)
     {
-        try { await Api.DownloadAsync(photo); }
-        catch (ApiException ex) { _error = ex.Message; }
+        _items.Remove(photo);
+        Rebuild();
+        RememberFeed();
     }
 
     public async ValueTask DisposeAsync()

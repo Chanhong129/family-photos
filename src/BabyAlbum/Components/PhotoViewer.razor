@@ -11,7 +11,7 @@
         <div class="viewer-top">
             <button type="button" class="icon-btn light" @onclick="RequestClose" @onclick:stopPropagation="true" aria-label="닫기"><Icon Name="close" /></button>
             <span>@(Viewer.Photos.Count > 1 ? $"{Viewer.Index + 1} / {Viewer.Photos.Count}" : "")</span>
-            <button type="button" class="icon-btn light" @onclick="Download" aria-label="사진 받기"><Icon Name="download" /></button>
+            <span></span>
         </div>
         <div class="viewer-stage">
             <PhotoCarousel Class="viewer-strip" Photos="Viewer.Photos" Index="Viewer.Index" IndexChanged="Viewer.SetIndex" OnDoubleTap="BurstLike" Heart="_heart" />
@@ -22,69 +22,15 @@
                 <p class="note">큰 사진은 용량 정리로 지워졌어요. @(photo.HasOriginal ? "원본으로 보여 드려요." : "썸네일만 남았어요.")</p>
             }
             <p class="viewer-date">@Formatting.DayHeading(photo.TakenDate)</p>
-            @if (Settings.CanEdit(photo.MemberId, photo.UploaderName) && _editing)
-            {
-                <form class="comment-form" @onsubmit="SaveMemo" @onsubmit:preventDefault>
-                    <input @bind="_memo" maxlength="140" aria-label="메모" />
-                    <button class="btn small" type="submit">저장</button>
-                </form>
-            }
-            else if (Settings.CanEdit(photo.MemberId, photo.UploaderName))
-            {
-                <button type="button" class="text-btn" @onclick="StartMemo">@(string.IsNullOrWhiteSpace(photo.Memo) ? "메모 남기기" : photo.Memo)</button>
-            }
-            else if (!string.IsNullOrWhiteSpace(photo.Memo))
-            {
-                <p>@photo.Memo</p>
-            }
             <p class="muted">@photo.UploaderName · @Formatting.Time(photo.UploadedAt)</p>
-            @if (_error is not null)
-            {
-                <p class="error">@_error</p>
-            }
-            <div class="actions">
-                <button type="button" class="@(photo.LikedByMe ? "on" : "")" @onclick="Like" aria-label="좋아요">
-                    <Icon Name="@(photo.LikedByMe ? "heart-on" : "heart")" />
-                    <span>@photo.LikeCount</span>
-                </button>
-                <button type="button" @onclick="ToggleComments" aria-label="댓글">
-                    <Icon Name="chat" />
-                    <span>@photo.CommentCount</span>
-                </button>
-                @if (Viewer.Photos.Count > 1)
-                {
-                    <button type="button" @onclick="() => Viewer.Step(-1)" aria-label="이전 사진"><Icon Name="chevron-left" /></button>
-                    <button type="button" @onclick="() => Viewer.Step(1)" aria-label="다음 사진"><Icon Name="chevron-right" /></button>
-                }
-                @if (Settings.CanEdit(photo.MemberId, photo.UploaderName))
-                {
-                    <button type="button" class="push danger" @onclick="AskDelete" aria-label="이 사진 지우기"><Icon Name="trash" /></button>
-                }
-            </div>
-            <CommentPanel PhotoId="@photo.Id" Open="_comments" CountChanged="OnCount" />
-            @if (_confirm)
-            {
-                <div class="confirm">
-                    <p>이 사진을 지울까요? 댓글과 좋아요도 함께 사라져요.</p>
-                    <div class="row">
-                        <button type="button" class="btn" @onclick="() => _confirm = false">취소</button>
-                        <button type="button" class="btn danger" @onclick="Delete" disabled="@_busy">지우기</button>
-                    </div>
-                </div>
-            }
+            <PhotoActions Photo="photo" OnDeleted="AfterDelete" OnChanged="Viewer.Notify" />
         </div>
     </div>
 }
 
 @code {
     private ElementReference _root;
-    private bool _comments;
-    private bool _confirm;
-    private bool _busy;
-    private bool _editing;
     private bool _heart;
-    private string _memo = "";
-    private string? _error;
     private string? _seenId;
     private bool _focused;
     private int _burst;
@@ -107,9 +53,7 @@
         if (id != _seenId)
         {
             _seenId = id;
-            _comments = false;
-            _confirm = false;
-            _error = null;
+            _heart = false;
         }
         _ = InvokeAsync(StateHasChanged);
     }
@@ -130,27 +74,6 @@
         StateHasChanged();
         await Task.Delay(800);
         if (token == _burst) _heart = false;
-    }
-
-    private void StartMemo()
-    {
-        _memo = Viewer.Current?.Memo ?? "";
-        _editing = true;
-    }
-
-    private async Task SaveMemo()
-    {
-        if (Viewer.Current is not { } photo) return;
-        try
-        {
-            await Api.UpdateMemoAsync(photo.Id, _memo);
-            photo.Memo = string.IsNullOrWhiteSpace(_memo) ? null : _memo.Trim();
-            _editing = false;
-        }
-        catch (ApiException ex)
-        {
-            _error = ex.Message;
-        }
     }
 
     private void OnKey(KeyboardEventArgs e)
@@ -179,53 +102,15 @@
             photo.LikeCount = result.LikeCount;
             Viewer.Notify();
         }
-        catch (ApiException ex)
+        catch (ApiException)
         {
-            _error = ex.Message;
+            /* 두 번 탭 좋아요가 실패해도 막대에서 다시 할 수 있습니다. */
         }
     }
 
-    private void ToggleComments() => _comments = !_comments;
-
-    private void OnCount(int count)
+    private void AfterDelete()
     {
-        if (Viewer.Current is { } photo) photo.CommentCount = count;
-    }
-
-    private async Task Download()
-    {
-        if (Viewer.Current is not { } photo) return;
-        try
-        {
-            await Api.DownloadAsync(photo);
-            _error = null;
-        }
-        catch (ApiException ex)
-        {
-            _error = ex.Message;
-        }
-    }
-
-    private void AskDelete() => _confirm = true;
-
-    private async Task Delete()
-    {
-        if (Viewer.Current is not { } photo || _busy) return;
-        _busy = true;
-        try
-        {
-            await Api.DeleteAsync(photo.Id);
-            _confirm = false;
-            Viewer.RemoveCurrent();
-        }
-        catch (ApiException ex)
-        {
-            _error = ex.Message;
-        }
-        finally
-        {
-            _busy = false;
-        }
+        Viewer.RemoveCurrent();
     }
 
     public void Dispose() => Viewer.Changed -= OnChanged;

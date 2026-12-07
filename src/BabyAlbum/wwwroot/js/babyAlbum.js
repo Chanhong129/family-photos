@@ -87,6 +87,9 @@ window.babyAlbum = {
     };
     window.addEventListener("popstate", window.__babyPop, true);
   },
+  reducedMotion() {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  },
   readScroll() {
     return window.scrollY || 0;
   },

@@ -40,10 +40,7 @@
                     </div>
                 </header>
                 <PhotoCarousel Photos="current.Items" Index="IndexOf(current)" IndexChanged="i => _index[current.Key] = i" />
-                @if (!string.IsNullOrWhiteSpace(photo.Memo))
-                {
-                    <p class="memo"><strong>@photo.UploaderName</strong> @photo.Memo</p>
-                }
+                <PhotoActions Photo="photo" OnDeleted="() => RemovePhoto(photo)" />
             </article>
         }
     </div>
@@ -103,6 +100,12 @@
     }
 
     private int IndexOf(Post post) => _index.TryGetValue(post.Key, out var index) ? Math.Clamp(index, 0, post.Items.Count - 1) : 0;
+
+    private void RemovePhoto(PhotoDto photo)
+    {
+        _items.Remove(photo);
+        Rebuild();
+    }
 
     private sealed record Post(string Key, List<PhotoDto> Items);
 }
