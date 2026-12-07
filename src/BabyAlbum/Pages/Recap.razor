@@ -278,7 +278,8 @@ else if (_slide is not null)
     {
         momentOf.TryGetValue(photo.Id, out var moment);
         var title = !string.IsNullOrWhiteSpace(photo.Memo) ? photo.Memo! : moment ?? photo.UploaderName;
-        return new Slide("photo", title, moment ?? Pretty(photo.TakenDate), string.IsNullOrWhiteSpace(photo.Memo) ? null : Pretty(photo.TakenDate), null, [photo]) { Shape = ShapeOf(photo) };
+        var eyebrow = moment ?? Pretty(photo.TakenDate);
+        return new Slide("photo", title, eyebrow, null, null, [photo]) { Shape = ShapeOf(photo) };
     }
 
     private static string ShapeOf(PhotoDto photo) =>
