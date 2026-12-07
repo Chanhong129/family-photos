@@ -15,7 +15,10 @@ function devCode() {
 }
 
 const code = devCode();
-const headers = { "X-Family-Code": code };
+const headers = {
+  "X-Family-Code": code,
+  "X-Device-Id": "11111111-1111-4111-8111-111111111111",
+};
 
 const photos = [
   ["2026-08-14", 9, "아빠", "태어난 날. 안녕, 우리 딸.", 0],
@@ -148,6 +151,11 @@ if (birth) {
     body: JSON.stringify({ authorName: "엄마", body: "고생했어. 우리 딸 안녕." }),
   });
 }
+await request("/api/admin/claim", {
+  method: "POST",
+  headers: { ...headers, "Content-Type": "application/json" },
+  body: JSON.stringify({ code: process.env.ADMIN_ACCESS_CODE || "demo-admin" }),
+});
 await request("/api/growth", {
   method: "POST",
   headers: { ...headers, "Content-Type": "application/json" },
