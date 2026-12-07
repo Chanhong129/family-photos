@@ -46,9 +46,9 @@ public sealed class PhotoApi
         return true;
     }
 
-    public async Task<PhotoPage> ListAsync(string? date, string? cursor, int limit, string order = "desc")
+    public async Task<PhotoPage> ListAsync(string? date, string? cursor, int limit, string order = "desc", string sort = "taken")
     {
-        var parts = new List<string> { $"limit={limit}", $"order={Uri.EscapeDataString(order)}" };
+        var parts = new List<string> { $"limit={limit}", $"order={Uri.EscapeDataString(order)}", $"sort={Uri.EscapeDataString(sort)}" };
         if (!string.IsNullOrEmpty(date)) parts.Add($"date={Uri.EscapeDataString(date)}");
         if (!string.IsNullOrEmpty(cursor)) parts.Add($"cursor={Uri.EscapeDataString(cursor)}");
         if (!string.IsNullOrWhiteSpace(_settings.UploaderName))
@@ -103,6 +103,72 @@ public sealed class PhotoApi
         var url = cursor is null ? "api/log?limit=40" : $"api/log?limit=40&cursor={Uri.EscapeDataString(cursor)}";
         var response = await _http.GetAsync(url);
         return await ReadAsync<LogPage>(response);
+    }
+
+    public async Task UpdateMemoAsync(string id, string memo)
+    {
+        var response = await _http.PatchAsJsonAsync($"api/photos/{id}", new { memo, editorName = _settings.UploaderName });
+        if (!response.IsSuccessStatusCode)
+        {
+            if (response.StatusCode == HttpStatusCode.Unauthorized) _settings.MarkLocked();
+            throw new ApiException(await ErrorMessage(response) ?? "메모를 고치지 못했어요.");
+        }
+    }
+
+    public async Task<FamilyProfile> GetFamilyAsync()
+    {
+        var response = await _http.GetAsync("api/family");
+        return await ReadAsync<FamilyProfile>(response);
+    }
+
+    public async Task<FamilyProfile> SaveFamilyAsync(string birthDate, string childName)
+    {
+        var response = await _http.PutAsJsonAsync("api/family", new { birthDate, childName });
+        return await ReadAsync<FamilyProfile>(response);
+    }
+
+    public async Task<GrowthPage> GetGrowthAsync()
+    {
+        var response = await _http.GetAsync("api/growth");
+        return await ReadAsync<GrowthPage>(response);
+    }
+
+    public async Task SaveGrowthAsync(GrowthEntry entry, bool create)
+    {
+        var payload = new { measuredOn = entry.MeasuredOn, heightCm = entry.HeightCm, weightKg = entry.WeightKg, headCm = entry.HeadCm, memo = entry.Memo };
+        var response = create
+            ? await _http.PostAsJsonAsync("api/growth", payload)
+            : await _http.PatchAsJsonAsync($"api/growth/{entry.Id}", payload);
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "기록을 저장하지 못했어요.");
+    }
+
+    public async Task DeleteGrowthAsync(string id)
+    {
+        var response = await _http.DeleteAsync($"api/growth/{id}");
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "기록을 지우지 못했어요.");
+    }
+
+    public async Task<MilestonePage> GetMilestonesAsync(string? from = null, string? to = null)
+    {
+        var url = "api/milestones";
+        if (from is not null) url += $"?from={from}&to={to}";
+        var response = await _http.GetAsync(url);
+        return await ReadAsync<MilestonePage>(response);
+    }
+
+    public async Task SaveMilestoneAsync(MilestoneDto item, bool create)
+    {
+        var payload = new { title = item.Title, happenedOn = item.HappenedOn, memo = item.Memo, photoId = item.PhotoId };
+        var response = create
+            ? await _http.PostAsJsonAsync("api/milestones", payload)
+            : await _http.PatchAsJsonAsync($"api/milestones/{item.Id}", payload);
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "기록을 저장하지 못했어요.");
+    }
+
+    public async Task DeleteMilestoneAsync(string id)
+    {
+        var response = await _http.DeleteAsync($"api/milestones/{id}");
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "기록을 지우지 못했어요.");
     }
 
     public async Task DeleteAsync(string id)

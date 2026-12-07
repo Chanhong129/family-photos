@@ -1,0 +1,65 @@
+<svg class="chart" viewBox="0 0 320 210" role="img" aria-label="성장 곡선">
+    <line x1="36" y1="12" x2="36" y2="176" />
+    <line x1="36" y1="176" x2="308" y2="176" />
+    @if (Series is not null)
+    {
+        <polyline points="@Points(Series.P97)" />
+        <polyline points="@Points(Series.P50)" class="mid" />
+        <polyline points="@Points(Series.P3)" />
+        @foreach (var entry in Entries)
+        {
+            if (Value(entry) is not double y) continue;
+            if (!DateOnly.TryParse(entry.MeasuredOn, out var day)) continue;
+            var months = (day.DayNumber - Birth.DayNumber) / 30.4375;
+            <circle cx="@X(months)" cy="@Y(y)" r="3.5" class="dot" />
+        }
+    }
+    <text x="8" y="16">@Unit</text>
+    <text x="250" y="196">개월</text>
+</svg>
+
+@code {
+    [Parameter] public WhoTable? Table { get; set; }
+    [Parameter] public IReadOnlyList<GrowthEntry> Entries { get; set; } = [];
+    [Parameter] public DateOnly Birth { get; set; }
+    [Parameter] public string Metric { get; set; } = "height";
+
+    private WhoSeries? Series => Metric switch
+    {
+        "weight" => Table?.Weight,
+        "head" => Table?.Head,
+        _ => Table?.Height,
+    };
+
+    private string Unit => Metric switch
+    {
+        "weight" => "kg",
+        "head" => "cm",
+        _ => "cm",
+    };
+
+    private double X(double months) => 36 + months / 24d * 272;
+    private double Y(double value)
+    {
+        var series = Series;
+        if (series is null || series.P3.Length == 0) return 176;
+        var min = series.P3.Min() * 0.92;
+        var max = series.P97.Max() * 1.05;
+        var t = (value - min) / (max - min);
+        return 176 - Math.Clamp(t, 0, 1) * 160;
+    }
+
+    private string Points(double[] values)
+    {
+        if (Table is null) return "";
+        return string.Join(" ", Table.Months.Zip(values, (month, value) =>
+            $"{X(month).ToString(System.Globalization.CultureInfo.InvariantCulture)},{Y(value).ToString(System.Globalization.CultureInfo.InvariantCulture)}"));
+    }
+
+    private double? Value(GrowthEntry entry) => Metric switch
+    {
+        "weight" => entry.WeightKg,
+        "head" => entry.HeadCm,
+        _ => entry.HeightCm,
+    };
+}

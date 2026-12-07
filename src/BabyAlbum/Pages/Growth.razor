@@ -1,0 +1,134 @@
+@page "/growth"
+@inject PhotoApi Api
+@inject LocalSettings Settings
+@inject NavigationManager Nav
+
+<PageTitle>쑥쑥 성장일기</PageTitle>
+
+<section class="sheet">
+    <p class="lead">키, 몸무게, 머리둘레를 날짜와 함께 남겨요. 선은 여아 기준 WHO 성장도표의 3·50·97 백분위입니다. 2017 질병관리청 도표가 0–35개월에 이 기준을 씁니다.</p>
+    @if (_error is not null) { <p class="error">@_error</p> }
+    <div class="segment" role="tablist">
+        <button type="button" class="@(_metric == "height" ? "on" : "")" @onclick='() => _metric = "height"'>키</button>
+        <button type="button" class="@(_metric == "weight" ? "on" : "")" @onclick='() => _metric = "weight"'>몸무게</button>
+        <button type="button" class="@(_metric == "head" ? "on" : "")" @onclick='() => _metric = "head"'>머리</button>
+    </div>
+    @if (_table is not null)
+    {
+        <GrowthChart Table="_table" Entries="_items" Birth="@Settings.BirthDate" Metric="_metric" />
+    }
+    <h2>기록</h2>
+    <ul class="timeline plain">
+        @foreach (var entry in _items.OrderByDescending(item => item.MeasuredOn))
+        {
+            <li>
+                <div>
+                    <strong>@Formatting.DayHeading(entry.MeasuredOn)</strong>
+                    <p>@Describe(entry)</p>
+                </div>
+                <button type="button" class="text-btn" @onclick="() => Edit(entry)">고치기</button>
+            </li>
+        }
+    </ul>
+    <h2>@(_editing is null ? "새로 적기" : "고치기")</h2>
+    <label>날짜</label>
+    <input type="date" value="@_date" @onchange="e => _date = e.Value?.ToString() ?? _date" />
+    <label>키 (cm)</label>
+    <input @bind="_height" inputmode="decimal" />
+    <label>몸무게 (kg)</label>
+    <input @bind="_weight" inputmode="decimal" />
+    <label>머리둘레 (cm)</label>
+    <input @bind="_head" inputmode="decimal" />
+    <label>메모</label>
+    <input @bind="_memo" maxlength="140" />
+    <button type="button" class="btn primary" @onclick="Save">저장</button>
+    @if (_editing is not null)
+    {
+        <button type="button" class="btn danger" @onclick="Remove">지우기</button>
+    }
+</section>
+
+@code {
+    private WhoTable? _table;
+    private readonly List<GrowthEntry> _items = [];
+    private string _metric = "height";
+    private string? _error;
+    private string? _editing;
+    private string _date = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+    private string _height = "";
+    private string _weight = "";
+    private string _head = "";
+    private string _memo = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _table = await new HttpClient().GetFromJsonAsync<WhoTable>(Nav.BaseUri + "data/who-girls.json");
+            var page = await Api.GetGrowthAsync();
+            _items.AddRange(page.Items);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private static string Describe(GrowthEntry entry)
+    {
+        var bits = new List<string>();
+        if (entry.HeightCm is not null) bits.Add($"키 {entry.HeightCm:0.#}cm");
+        if (entry.WeightKg is not null) bits.Add($"몸무게 {entry.WeightKg:0.#}kg");
+        if (entry.HeadCm is not null) bits.Add($"머리 {entry.HeadCm:0.#}cm");
+        if (!string.IsNullOrWhiteSpace(entry.Memo)) bits.Add(entry.Memo!);
+        return string.Join(" · ", bits);
+    }
+
+    private void Edit(GrowthEntry entry)
+    {
+        _editing = entry.Id;
+        _date = entry.MeasuredOn;
+        _height = entry.HeightCm?.ToString() ?? "";
+        _weight = entry.WeightKg?.ToString() ?? "";
+        _head = entry.HeadCm?.ToString() ?? "";
+        _memo = entry.Memo ?? "";
+    }
+
+    private async Task Save()
+    {
+        var entry = new GrowthEntry
+        {
+            Id = _editing ?? "",
+            MeasuredOn = _date,
+            HeightCm = Parse(_height),
+            WeightKg = Parse(_weight),
+            HeadCm = Parse(_head),
+            Memo = _memo,
+        };
+        try
+        {
+            await Api.SaveGrowthAsync(entry, create: _editing is null);
+            var page = await Api.GetGrowthAsync();
+            _items.Clear();
+            _items.AddRange(page.Items);
+            _editing = null;
+            _height = _weight = _head = _memo = "";
+            _error = null;
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private async Task Remove()
+    {
+        if (_editing is null) return;
+        try
+        {
+            await Api.DeleteGrowthAsync(_editing);
+            _items.RemoveAll(item => item.Id == _editing);
+            _editing = null;
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private static double? Parse(string text) => double.TryParse(text, out var value) ? value : null;
+}

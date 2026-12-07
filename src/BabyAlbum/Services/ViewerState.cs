@@ -7,6 +7,7 @@ public sealed class ViewerState
     public List<PhotoDto> Photos { get; private set; } = [];
     public int Index { get; private set; }
     public bool IsOpen { get; private set; }
+    public bool HistoryPushed { get; set; }
     public event Action? Changed;
 
     public PhotoDto? Current =>

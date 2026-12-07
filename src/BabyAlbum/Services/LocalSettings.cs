@@ -21,6 +21,7 @@ public sealed class LocalSettings
     public bool AccessCodeRequired { get; private set; } = true;
     public long StorageLimitBytes { get; private set; } = 10_200_547_328;
     public DateOnly BirthDate { get; private set; } = new(2026, 8, 14);
+    public string ChildName { get; private set; } = "딸";
     public string AppName { get; private set; } = "아기 사진첩";
     public string ApiBase { get; set; } = "/";
     public string? ConfigError { get; private set; }
@@ -80,6 +81,13 @@ public sealed class LocalSettings
     public void RememberTheme(string theme)
     {
         Theme = theme;
+        Changed?.Invoke();
+    }
+
+    public void ApplyFamily(string? birthDate, string? childName)
+    {
+        if (DateOnly.TryParse(birthDate, out var birth)) BirthDate = birth;
+        if (!string.IsNullOrWhiteSpace(childName)) ChildName = childName.Trim();
         Changed?.Invoke();
     }
 

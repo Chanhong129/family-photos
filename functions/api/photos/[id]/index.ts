@@ -22,6 +22,29 @@ export const onRequestGet = api(async ({ params, env, request }) => {
   return json(toPhoto(row));
 });
 
+export const onRequestPatch = api(async ({ params, env, request }) => {
+  const id = one(params.id);
+  const photo = await getPhoto(env, id);
+  if (!photo || photo.status !== "ready") return json({ error: "사진을 찾지 못했어요." }, 404);
+  let body: { memo?: string; editorName?: string } = {};
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "메모를 읽어내지 못했어요." }, 400);
+  }
+  const memo = clip(body.memo, 140);
+  const editor = clip(body.editorName, 40) || "가족";
+  const now = new Date().toISOString();
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE photos SET memo = ? WHERE id = ?`).bind(memo || null, id),
+    env.DB.prepare(
+      `INSERT INTO upload_log (id, photo_id, uploader_name, action, detail, created_at)
+       VALUES (?, ?, ?, 'memo_edit', ?, ?)`,
+    ).bind(crypto.randomUUID(), id, editor, JSON.stringify({ memo, before: photo.memo }), now),
+  ]);
+  return json({ ok: true, memo: memo || null });
+});
+
 export const onRequestDelete = api(async ({ params, env, request }) => {
   const id = one(params.id);
   const photo = await getPhoto(env, id);

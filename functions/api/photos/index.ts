@@ -16,6 +16,7 @@ interface Meta {
   displayContentType?: string;
   thumbContentType?: string;
   originalContentType?: string | null;
+  batchId?: string | null;
 }
 
 export const onRequestGet = api(async ({ request, env }) => {
@@ -24,13 +25,14 @@ export const onRequestGet = api(async ({ request, env }) => {
   const date = dateRaw ? parseTakenDate(dateRaw) : null;
   if (dateRaw && !date) return json({ error: "날짜 형식이 이상해요." }, 400);
   const order = url.searchParams.get("order") === "asc" ? "asc" : "desc";
+  const sort = url.searchParams.get("sort") === "uploaded" ? "uploaded" : "taken";
   const limitRaw = Number(url.searchParams.get("limit") ?? "20");
   const limit = Number.isFinite(limitRaw) ? Math.min(60, Math.max(1, Math.floor(limitRaw))) : 20;
   const cursorRaw = url.searchParams.get("cursor");
   const cursor = cursorRaw ? decodeCursor(cursorRaw) : null;
   if (cursorRaw && (!cursor || !isId(cursor.b))) return json({ error: "다음 페이지를 열지 못했어요." }, 400);
   const liker = clip(url.searchParams.get("liker") ?? "", 40);
-  const page = await listPhotos(env, { liker, date, order, cursor, limit });
+  const page = await listPhotos(env, { liker, date, order, sort, cursor, limit });
   return json(page);
 });
 
@@ -65,6 +67,7 @@ export const onRequestPost = api(async ({ request, env }) => {
   if (!displayTypes.has(displayType) || !displayTypes.has(thumbType)) {
     return json({ error: "표시용 사진은 JPEG, PNG, WebP 만 받을 수 있어요." }, 400);
   }
+  const batchId = isId(String(meta.batchId ?? "")) ? String(meta.batchId) : null;
   let originalType: string | null = null;
   if (meta.originalContentType) {
     originalType = meta.originalContentType.toLowerCase();
@@ -79,8 +82,8 @@ export const onRequestPost = api(async ({ request, env }) => {
   await env.DB.prepare(
     `INSERT INTO photos (
        id, media_kind, status, uploader_name, uploaded_at, taken_at, taken_date, memo,
-       width, height, display_content_type, thumb_content_type, original_content_type
-     ) VALUES (?, 'photo', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       width, height, display_content_type, thumb_content_type, original_content_type, batch_id
+     ) VALUES (?, 'photo', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id,
@@ -94,6 +97,7 @@ export const onRequestPost = api(async ({ request, env }) => {
       displayType,
       thumbType,
       originalType,
+      batchId,
     )
     .run();
 

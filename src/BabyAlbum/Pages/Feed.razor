@@ -17,46 +17,53 @@
     {
         <div class="empty">
             <h1>아직 사진이 없어요</h1>
-            <p>첫 장을 올리면 여기에 차곡차곡 쌓여요.</p>
             <a class="btn primary" href="/upload">사진 올리기</a>
         </div>
     }
-    @foreach (var photo in _items)
+    @foreach (var post in _posts)
     {
-        var current = photo;
-        var index = _items.IndexOf(current);
+        var current = post;
+        var photo = current.Items[IndexOf(current)];
         <article class="card">
             <header class="card-top">
-                <span class="avatar" aria-hidden="true">@Formatting.Initial(current.UploaderName)</span>
+                <span class="avatar" aria-hidden="true">@Formatting.Initial(photo.UploaderName)</span>
                 <div>
-                    <strong>@current.UploaderName</strong>
-                    <span class="muted">@Formatting.ShortDay(current.TakenDate)</span>
+                    <strong>@photo.UploaderName</strong>
+                    <span class="muted">@Formatting.ShortDay(photo.TakenDate)@((current.Items.Count > 1) ? $" · {current.Items.Count}장" : "")</span>
                 </div>
             </header>
-            <button type="button" class="card-photo" @onclick="() => Viewer.Open(_items, index)">
-                <AuthImage PhotoId="@current.Id" Variant="display" Alt="@Alt(current)" />
-            </button>
-            <div class="actions">
-                <button type="button" class="@(current.LikedByMe ? "on" : "")" @onclick="() => Like(current)" aria-label="좋아요">
-                    <Icon Name="@(current.LikedByMe ? "heart-on" : "heart")" />
+            <div class="carousel" @ontouchstart="e => TouchStart(current, e)" @ontouchend="e => TouchEnd(current, e)">
+                <button type="button" class="card-photo" @onclick="() => Open(current)">
+                    <AuthImage PhotoId="@photo.Id" Variant="display" Alt="@photo.Memo" />
                 </button>
-                <button type="button" @onclick="() => Toggle(current.Id)" aria-label="댓글">
-                    <Icon Name="chat" />
-                </button>
-                <button type="button" class="push" @onclick="() => Download(current)" aria-label="사진 받기">
-                    <Icon Name="download" />
-                </button>
+                @if (_heartPost == current.Key)
+                {
+                    <span class="big-heart" aria-hidden="true"><Icon Name="heart-on" /></span>
+                }
+                @if (current.Items.Count > 1)
+                {
+                    <div class="dots" aria-hidden="true">
+                        @for (var i = 0; i < current.Items.Count; i++)
+                        {
+                            <i class="@(i == IndexOf(current) ? "on" : "")"></i>
+                        }
+                    </div>
+                    <span class="carousel-count">@(IndexOf(current) + 1)/@current.Items.Count</span>
+                }
             </div>
-            <p class="like-line">좋아요 @current.LikeCount</p>
-            @if (!string.IsNullOrWhiteSpace(current.Memo))
+            <div class="actions">
+                <button type="button" class="@(photo.LikedByMe ? "on" : "")" @onclick="() => Like(photo)" aria-label="좋아요">
+                    <Icon Name="@(photo.LikedByMe ? "heart-on" : "heart")" />
+                </button>
+                <button type="button" @onclick="() => Toggle(photo.Id)" aria-label="댓글"><Icon Name="chat" /></button>
+                <button type="button" class="push" @onclick="() => Download(photo)" aria-label="사진 받기"><Icon Name="download" /></button>
+            </div>
+            <p class="like-line">좋아요 @current.Items.Sum(item => item.LikeCount)</p>
+            @if (!string.IsNullOrWhiteSpace(photo.Memo))
             {
-                <p class="memo"><strong>@current.UploaderName</strong> @current.Memo</p>
+                <p class="memo"><strong>@photo.UploaderName</strong> @photo.Memo</p>
             }
-            @if (current.CommentCount > 0 && _open != current.Id)
-            {
-                <button type="button" class="text-btn" @onclick="() => Toggle(current.Id)">댓글 @current.CommentCount</button>
-            }
-            <CommentPanel PhotoId="@current.Id" Open="@(_open == current.Id)" CountChanged="count => current.CommentCount = count" />
+            <CommentPanel PhotoId="@photo.Id" Open="@(_open == photo.Id)" CountChanged="count => photo.CommentCount = count" />
         </article>
     }
     @if (_loading)
@@ -68,19 +75,25 @@
 
 @code {
     private readonly List<PhotoDto> _items = [];
+    private readonly List<Post> _posts = [];
+    private readonly Dictionary<string, int> _index = new();
+    private readonly Dictionary<string, DateTime> _taps = new();
     private ElementReference _sentinel;
     private DotNetObjectReference<Feed>? _self;
     private string? _cursor;
     private bool _hasMore = true;
     private bool _loading;
+    private bool _observing;
     private string? _error;
     private string? _open;
-    private bool _observing;
+    private string? _heartPost;
+    private double _sx;
 
     protected override async Task OnInitializedAsync() => await LoadMore();
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender) await JS.InvokeVoidAsync("babyAlbum.restoreScroll", "feed");
         if (_observing || !_hasMore) return;
         _self ??= DotNetObjectReference.Create(this);
         await JS.InvokeVoidAsync("babyAlbum.observeSentinel", _sentinel, _self);
@@ -96,10 +109,11 @@
         _loading = true;
         try
         {
-            var page = await Api.ListAsync(null, _cursor, 8);
+            var page = await Api.ListAsync(null, _cursor, 12, "desc", "uploaded");
             _items.AddRange(page.Items);
             _cursor = page.NextCursor;
             _hasMore = page.NextCursor is not null;
+            Rebuild();
             _error = null;
         }
         catch (ApiException ex)
@@ -110,6 +124,59 @@
         finally
         {
             _loading = false;
+        }
+    }
+
+    private void Rebuild()
+    {
+        var times = _items.Select(item => DateTimeOffset.TryParse(item.UploadedAt, out var t) ? t : DateTimeOffset.UnixEpoch).ToList();
+        var groups = FeedBatches.Group(_items.Select(item => item.BatchId).ToList(), _items.Select(item => item.UploaderName).ToList(), times);
+        _posts.Clear();
+        foreach (var group in groups)
+        {
+            var photos = group.Select(index => _items[index]).ToList();
+            var key = photos[0].BatchId ?? photos[0].Id;
+            _posts.Add(new Post(key, photos));
+            _index.TryAdd(key, 0);
+        }
+    }
+
+    private int IndexOf(Post post) => _index.TryGetValue(post.Key, out var index) ? Math.Clamp(index, 0, post.Items.Count - 1) : 0;
+
+    private void TouchStart(Post post, TouchEventArgs e)
+    {
+        if (e.Touches.Length == 0) return;
+        _sx = e.Touches[0].ClientX;
+    }
+
+    private void TouchEnd(Post post, TouchEventArgs e)
+    {
+        if (e.ChangedTouches.Length == 0 || post.Items.Count < 2) return;
+        var dx = e.ChangedTouches[0].ClientX - _sx;
+        if (Math.Abs(dx) < 40) return;
+        var next = IndexOf(post) + (dx < 0 ? 1 : -1);
+        _index[post.Key] = Math.Clamp(next, 0, post.Items.Count - 1);
+    }
+
+    private async Task Open(Post post)
+    {
+        var now = DateTime.UtcNow;
+        if (_taps.TryGetValue(post.Key, out var last) && (now - last).TotalMilliseconds < 320)
+        {
+            _heartPost = post.Key;
+            await Like(post.Items[IndexOf(post)]);
+            StateHasChanged();
+            await Task.Delay(700);
+            _heartPost = null;
+            _taps.Remove(post.Key);
+            return;
+        }
+        _taps[post.Key] = now;
+        await Task.Delay(280);
+        if (_taps.TryGetValue(post.Key, out var still) && still == now)
+        {
+            Viewer.Open(post.Items, IndexOf(post));
+            _taps.Remove(post.Key);
         }
     }
 
@@ -136,28 +203,20 @@
 
     private async Task Download(PhotoDto photo)
     {
-        try
-        {
-            await Api.DownloadAsync(photo);
-        }
-        catch (ApiException ex)
-        {
-            _error = ex.Message;
-        }
+        try { await Api.DownloadAsync(photo); }
+        catch (ApiException ex) { _error = ex.Message; }
     }
-
-    private static string Alt(PhotoDto photo) =>
-        string.IsNullOrWhiteSpace(photo.Memo) ? Formatting.ShortDay(photo.TakenDate) : photo.Memo!;
 
     public async ValueTask DisposeAsync()
     {
         try
         {
+            await JS.InvokeVoidAsync("babyAlbum.saveScroll", "feed");
             await JS.InvokeVoidAsync("babyAlbum.unobserve", _sentinel);
         }
-        catch (JSDisconnectedException)
-        {
-        }
+        catch (JSDisconnectedException) { }
         _self?.Dispose();
     }
+
+    private sealed record Post(string Key, List<PhotoDto> Items);
 }
