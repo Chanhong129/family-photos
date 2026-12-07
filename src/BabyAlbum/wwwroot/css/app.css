@@ -234,52 +234,102 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
   text-align: center;
   margin-bottom: 0.4rem;
 }
-.weekdays, .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+/* 칸 너비는 열 너비와 같다. aspect-ratio 는 높이에서 너비를 다시 키워 옆 칸을 덮는다. */
+.weekdays, .days {
+  --cal-gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--cal-gap);
+  width: 100%;
+  min-width: 0;
+}
 .weekdays { color: var(--muted); font-size: 0.75rem; text-align: center; margin-bottom: 6px; }
 .day {
   position: relative;
-  aspect-ratio: 1;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-inline-size: 0;
+  height: auto;
+  margin: 0;
+  padding: 100% 0 0;
   border: 0;
-  padding: 0;
-  border-radius: 12px;
-  overflow: clip;
+  border-radius: 10px;
+  overflow: hidden;
   background: var(--bg-2);
   color: var(--ink);
+  appearance: none;
+  align-self: start;
+  justify-self: stretch;
+  container-type: inline-size;
+  /* 버튼 안의 줄바꿈 글자가 줄높이를 더해 칸을 세로로 늘리지 않게 합니다. */
+  font-size: 0;
+  line-height: 0;
 }
-.day img, .day .ph { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.day img, .day .ph { position: absolute; inset: 0; width: 100%; height: 100%; max-width: 100%; object-fit: cover; }
 .day .num {
   position: absolute;
-  top: 4px;
-  left: 4px;
-  min-width: 1.3rem;
-  padding: 0 0.28rem;
+  top: 3px;
+  left: 3px;
+  max-width: calc(100% - 6px);
+  padding: 0 0.22rem;
   border-radius: 999px;
   background: var(--chip);
   backdrop-filter: blur(8px);
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 700;
+  line-height: 1.3;
   z-index: 1;
+  overflow: hidden;
 }
-.day .count, .birth-mark {
+.day .count, .birth-mark, .moment-badge {
   position: absolute;
-  right: 4px;
-  bottom: 4px;
   z-index: 1;
+  max-width: calc(100% - 4px);
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.day .count {
+  right: 3px;
+  bottom: 3px;
   border-radius: 999px;
   background: var(--chip);
-  font-size: 0.68rem;
-  padding: 0 0.3rem;
+  font-size: 0.62rem;
+  line-height: 1.3;
+  padding: 0 0.25rem;
 }
-.birth-mark { left: 4px; right: auto; bottom: 4px; background: var(--accent); color: var(--accent-ink); }
+.birth-mark {
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: min(10px, calc((100cqi - 6px) / 5));
+  line-height: 1.2;
+  padding: 0 1px;
+  letter-spacing: -0.04em;
+  text-align: center;
+}
 .moment-badge {
-  position: absolute; left: 3px; right: 3px; bottom: 3px; z-index: 2;
-  max-width: calc(100% - 6px);
-  font-size: 0.58rem; line-height: 1.25; padding: 0.05rem 0.2rem;
-  border-radius: 999px; background: var(--accent); color: var(--accent-ink);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center;
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  font-size: min(10px, calc((100cqi - 6px) / 5));
+  line-height: 1.15;
+  padding: 0 1px;
+  letter-spacing: -0.04em;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  text-align: center;
 }
-.day:has(.moment-badge) .birth-mark { bottom: 1.15rem; }
-.day.today { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
+.day:has(.moment-badge) .birth-mark { bottom: 1.05rem; }
+.day.today { z-index: 2; box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
 .day.birth .num { background: var(--accent); color: var(--accent-ink); }
 .day.out { opacity: 0.38; }
 .days.dim { opacity: 0.55; }
@@ -539,9 +589,15 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
 }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.days-viewport { overflow: hidden; touch-action: pan-y; }
-.month-track { display: flex; width: 100%; }
-.month-track > .days { flex: 0 0 100%; }
+.days-viewport { overflow: hidden; touch-action: pan-y; width: 100%; min-width: 0; }
+.month-track { display: flex; width: 300%; min-width: 0; }
+.month-track > .days {
+  flex: 0 0 calc(100% / 3);
+  width: calc(100% / 3);
+  max-width: calc(100% / 3);
+  min-width: 0;
+  box-sizing: border-box;
+}
 .month-track.dim { opacity: 0.55; }
 .upload-pill {
   position: fixed;
