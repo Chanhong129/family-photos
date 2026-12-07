@@ -6,7 +6,7 @@ public sealed class AppConfig
     public bool GoogleLoginEnabled { get; set; }
     public long StorageLimitBytes { get; set; }
     public string BirthDate { get; set; } = "2026-08-14";
-    public string AppName { get; set; } = "아기 사진첩";
+    public string AppName { get; set; } = "이솔 사진첩";
 }
 
 public sealed class PhotoDto

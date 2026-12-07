@@ -22,7 +22,7 @@ public sealed class LocalSettings
     public long StorageLimitBytes { get; private set; } = 10_200_547_328;
     public DateOnly BirthDate { get; private set; } = new(2026, 8, 14);
     public string ChildName { get; private set; } = "딸";
-    public string AppName { get; private set; } = "아기 사진첩";
+    public string AppName { get; private set; } = "이솔 사진첩";
     public string ApiBase { get; set; } = "/";
     public string? ConfigError { get; private set; }
 
