@@ -2,6 +2,7 @@
 @inject IJSRuntime JS
 @inject LocalSettings Settings
 @inject UploadHub Hub
+@inject BrowseState Browse
 @implements IAsyncDisposable
 
 <PageTitle>사진 올리기</PageTitle>
@@ -174,19 +175,41 @@
         foreach (var item in ready) item.Status = "uploading";
         try
         {
-            await Hub.RunAsync(ready.Select(item => item.Id!).ToList(), _original, batchId);
+            var run = await Hub.RunAsync(ready.Select(item => item.Id!).ToList(), _original, batchId);
             if (_alive)
             {
+                var done = 0;
                 foreach (var item in ready)
                 {
-                    item.Status = "done";
-                    item.Progress = 100;
+                    if (done < run.Succeeded)
+                    {
+                        item.Status = "done";
+                        item.Progress = 100;
+                        done++;
+                    }
+                    else if (run.Error is not null && done == run.Succeeded)
+                    {
+                        item.Status = "error";
+                        item.Error = run.Error;
+                        _error = run.Error;
+                        done++;
+                    }
+                    else
+                    {
+                        item.Status = "ready";
+                    }
                 }
+                if (run.Error is null && run.Succeeded > 0) Browse.ForgetLists();
             }
         }
         catch (Exception ex)
         {
             _error = ex.Message;
+            foreach (var item in ready.Where(entry => entry.Status == "uploading"))
+            {
+                item.Status = "error";
+                item.Error = ex.Message;
+            }
         }
         _running = false;
     }

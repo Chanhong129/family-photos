@@ -87,14 +87,15 @@ window.babyAlbum = {
     };
     window.addEventListener("popstate", window.__babyPop, true);
   },
-  saveScroll(key) {
-    sessionStorage.setItem("ba-scroll:" + key, String(window.scrollY || 0));
+  readScroll() {
+    return window.scrollY || 0;
   },
-  restoreScroll(key) {
-    const raw = sessionStorage.getItem("ba-scroll:" + key);
-    if (!raw) return;
-    const y = Number(raw);
-    requestAnimationFrame(() => window.scrollTo(0, y));
+  scrollToY(y) {
+    const top = Number(y) || 0;
+    requestAnimationFrame(() => {
+      window.scrollTo(0, top);
+      requestAnimationFrame(() => window.scrollTo(0, top));
+    });
   },
   observeSentinel(el, dotnet) {
     if (!el) return;

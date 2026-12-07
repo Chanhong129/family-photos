@@ -3,6 +3,7 @@
 @inject LocalSettings Settings
 @inject NavigationManager Nav
 @inject IJSRuntime JS
+@inject BrowseState Browse
 @implements IAsyncDisposable
 
 <PageTitle>피드</PageTitle>
@@ -33,7 +34,7 @@
             </header>
             <PhotoCarousel Photos="current.Items"
                            Index="IndexOf(current)"
-                           IndexChanged="i => _index[current.Key] = i"
+                           IndexChanged="i => SetIndex(current.Key, i)"
                            OnDoubleTap="() => Burst(current)"
                            Heart="@(_heartPost == current.Key)" />
             <div class="actions">
@@ -72,12 +73,30 @@
     private string? _open;
     private string? _heartPost;
     private int _burst;
+    private int? _scroll;
 
-    protected override async Task OnInitializedAsync() => await LoadMore();
+    protected override async Task OnInitializedAsync()
+    {
+        if (Browse.FeedLoaded)
+        {
+            _items.AddRange(Browse.FeedItems);
+            _cursor = Browse.FeedCursor;
+            _hasMore = Browse.FeedHasMore;
+            foreach (var pair in Browse.FeedCarousel) _index[pair.Key] = pair.Value;
+            Rebuild();
+            _scroll = Browse.FeedScroll;
+            return;
+        }
+        await LoadMore();
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender) await JS.InvokeVoidAsync("babyAlbum.restoreScroll", "feed");
+        if (_scroll is int y)
+        {
+            _scroll = null;
+            await JS.InvokeVoidAsync("babyAlbum.scrollToY", y);
+        }
         if (_observing || !_hasMore) return;
         _self ??= DotNetObjectReference.Create(this);
         await JS.InvokeVoidAsync("babyAlbum.observeSentinel", _sentinel, _self);
@@ -108,7 +127,24 @@
         finally
         {
             _loading = false;
+            RememberFeed();
         }
+    }
+
+    private void SetIndex(string key, int index)
+    {
+        _index[key] = index;
+        Browse.FeedCarousel[key] = index;
+    }
+
+    private void RememberFeed()
+    {
+        Browse.FeedItems.Clear();
+        Browse.FeedItems.AddRange(_items);
+        Browse.FeedCursor = _cursor;
+        Browse.FeedHasMore = _hasMore;
+        Browse.FeedLoaded = true;
+        foreach (var pair in _index) Browse.FeedCarousel[pair.Key] = pair.Value;
     }
 
     private void Rebuild()
@@ -169,10 +205,11 @@
     {
         try
         {
-            await JS.InvokeVoidAsync("babyAlbum.saveScroll", "feed");
+            Browse.FeedScroll = (int)Math.Round(await JS.InvokeAsync<double>("babyAlbum.readScroll"));
+            RememberFeed();
             await JS.InvokeVoidAsync("babyAlbum.unobserve", _sentinel);
         }
-        catch (JSDisconnectedException) { }
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException) { }
         _self?.Dispose();
     }
 

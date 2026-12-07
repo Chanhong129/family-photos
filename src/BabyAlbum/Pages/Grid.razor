@@ -2,6 +2,7 @@
 @inject PhotoApi Api
 @inject ViewerState Viewer
 @inject IJSRuntime JS
+@inject BrowseState Browse
 @implements IAsyncDisposable
 
 <PageTitle>격자</PageTitle>
@@ -49,11 +50,29 @@
     private bool _loading;
     private bool _observing;
     private string? _error;
+    private int? _scroll;
 
-    protected override async Task OnInitializedAsync() => await LoadMore();
+    protected override async Task OnInitializedAsync()
+    {
+        if (Browse.GridLoaded)
+        {
+            _items.AddRange(Browse.GridItems);
+            _cursor = Browse.GridCursor;
+            _hasMore = Browse.GridHasMore;
+            Rebuild();
+            _scroll = Browse.GridScroll;
+            return;
+        }
+        await LoadMore();
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_scroll is int y)
+        {
+            _scroll = null;
+            await JS.InvokeVoidAsync("babyAlbum.scrollToY", y);
+        }
         if (_observing || !_hasMore) return;
         _self ??= DotNetObjectReference.Create(this);
         await JS.InvokeVoidAsync("babyAlbum.observeSentinel", _sentinel, _self);
@@ -84,7 +103,17 @@
         finally
         {
             _loading = false;
+            RememberGrid();
         }
+    }
+
+    private void RememberGrid()
+    {
+        Browse.GridItems.Clear();
+        Browse.GridItems.AddRange(_items);
+        Browse.GridCursor = _cursor;
+        Browse.GridHasMore = _hasMore;
+        Browse.GridLoaded = true;
     }
 
     private void Rebuild()
@@ -113,8 +142,13 @@
 
     public async ValueTask DisposeAsync()
     {
-        try { await JS.InvokeVoidAsync("babyAlbum.unobserve", _sentinel); }
-        catch (JSDisconnectedException) { }
+        try
+        {
+            Browse.GridScroll = (int)Math.Round(await JS.InvokeAsync<double>("babyAlbum.readScroll"));
+            RememberGrid();
+            await JS.InvokeVoidAsync("babyAlbum.unobserve", _sentinel);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException) { }
         _self?.Dispose();
     }
 

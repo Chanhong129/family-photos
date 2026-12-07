@@ -148,7 +148,7 @@ export function clickInput(input) {
   input?.click();
 }
 
-export async function uploadOne(id, apiBase, accessCode, uploaderName, includeOriginal, batchId, dotnet) {
+export async function uploadOne(id, apiBase, accessCode, uploaderName, includeOriginal, batchId, sessionToken, deviceId, dotnet) {
   const item = queue.get(id);
   if (!item) return { ok: false, error: "파일을 찾지 못했어요." };
   const report = (pct) => dotnet?.invokeMethodAsync("OnProgress", id, pct);
@@ -158,6 +158,8 @@ export async function uploadOne(id, apiBase, accessCode, uploaderName, includeOr
     await report(22);
     const headers = {};
     if (accessCode) headers["X-Family-Code"] = accessCode;
+    if (sessionToken) headers["X-Session-Token"] = sessionToken;
+    if (deviceId) headers["X-Device-Id"] = deviceId;
     const meta = {
       uploaderName,
       memo: item.memo || "",

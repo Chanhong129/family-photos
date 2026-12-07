@@ -31,6 +31,7 @@ builder.Services.AddSingleton(sp =>
     return new PhotoApi(client, sp.GetRequiredService<LocalSettings>(), sp.GetRequiredService<IJSRuntime>());
 });
 builder.Services.AddSingleton<ImageCache>();
+builder.Services.AddSingleton<BrowseState>();
 builder.Services.AddSingleton<UploadHub>();
 
 var host = builder.Build();
