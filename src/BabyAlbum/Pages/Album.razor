@@ -29,7 +29,7 @@
         <p class="error">@_error</p>
         <button type="button" class="btn" @onclick="Load">다시 시도</button>
     }
-    <div class="days-viewport">
+    <div class="days-viewport" @ref="_viewport">
         <div class="month-track @(_loading ? "dim" : "")" style="@TrackStyle">
             @foreach (var offset in new[] { -1, 0, 1 })
             {
@@ -52,7 +52,7 @@
                         {
                             <button @key="iso"
                                     type="button"
-                                    class="day @(today ? "today" : "") @(birth ? "birth" : "") @(info is null ? "empty" : "")"
+                                    class="day @(today ? "today" : "") @(birth ? "birth" : "")"
                                     @onclick="() => OpenDay(iso)"
                                     aria-label="@Aria(cell.Date, info, birth, moment)">
                                 @if (info?.ThumbPhotoId is not null)
@@ -99,6 +99,7 @@
     private readonly Dictionary<string, string> _moments = new();
     private readonly DateOnly _today = DateOnly.FromDateTime(DateTime.Today);
     private ElementReference _cal;
+    private ElementReference _viewport;
     private long _pid = -1;
     private double _sx;
     private double _sy;
@@ -114,7 +115,7 @@
         {
             var x = _drag.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var transition = _anim ? "transform .28s cubic-bezier(.2,.8,.2,1)" : "none";
-            return $"transform: translateX(calc(-100% + {x}px)); transition: {transition}";
+            return $"transform: translateX(calc(-100% / 3 + {x}px)); transition: {transition}";
         }
     }
 
@@ -204,7 +205,7 @@
         _locked = false;
         try
         {
-            var width = await JS.InvokeAsync<double>("babyAlbum.boxWidth", _cal);
+            var width = await JS.InvokeAsync<double>("babyAlbum.boxWidth", _viewport);
             if (width > 40) _width = width;
         }
         catch (JSException) { }
