@@ -2,6 +2,7 @@
 @inject LocalSettings Prefs
 @inject PhotoApi Api
 @inject IJSRuntime JS
+@inject NavigationManager Nav
 
 <PageTitle>설정</PageTitle>
 
@@ -11,10 +12,9 @@
         <p class="note">좋아요와 댓글, 올리기에는 이름이 필요해요.</p>
     }
 
-    <label for="name">이 기기의 이름</label>
-    <p class="hint">가족에게 보일 이름이에요. 로그인 없이도 누가 올렸는지 남습니다. 이 기기에만 저장돼요.</p>
-    <input id="name" maxlength="40" @bind="_name" @bind:event="oninput" placeholder="엄마" />
-    <button type="button" class="btn" @onclick="SaveName">이름 저장</button>
+    <label>로그인한 이름</label>
+    <p class="who-line"><span class="avatar">@Formatting.Initial(Prefs.UploaderName)</span> @Prefs.UploaderName @(Prefs.IsAdmin ? "· 관리자" : "")</p>
+    <button type="button" class="btn" @onclick="Logout">로그아웃</button>
 
     <h2>우리 아이</h2>
     <label for="child">부르는 이름</label>
@@ -82,39 +82,56 @@
         <a class="btn" href="/login">암호 입력</a>
     }
 
-    <h2>관리자 모드</h2>
+    <h2>관리자</h2>
     @if (!Prefs.AdminEnabled)
     {
-        <p class="note">서버에 관리자 암호가 아직 없어요. GitHub 시크릿 ADMIN_ACCESS_CODE 를 넣고 다시 배포하면 이 기기에서 켤 수 있어요.</p>
+        <p class="note">서버에 관리자 암호가 아직 없어요. GitHub 시크릿 ADMIN_ACCESS_CODE 를 넣고 다시 배포하면 관리자로 들어갈 수 있어요.</p>
     }
     else if (Prefs.IsAdmin)
     {
-        <p class="hint">이 기기는 관리자예요. 다른 사람의 사진과 기록도 고칠 수 있어요.</p>
-        <button type="button" class="btn" @onclick="LeaveAdmin" disabled="@_adminBusy">관리자 모드 나가기</button>
-        @if (_devices is not null)
+        <p class="hint">이 세션은 관리자예요. 로그아웃하면 관리자도 끝나요.</p>
+        @if (_members is not null)
         {
             <ul class="timeline plain">
-                @foreach (var device in _devices)
+                @foreach (var member in _members)
                 {
                     <li>
                         <div>
-                            <strong>@(string.IsNullOrWhiteSpace(device.Nickname) ? "이름 없는 기기" : device.Nickname)</strong>
-                            <p class="muted">@(device.Self ? "이 기기" : device.Id[..8]) @(device.IsAdmin ? "· 관리자" : "") @(device.Revoked ? "· 차단됨" : "")</p>
+                            <strong>@member.Name @(member.Self ? "· 나" : "")</strong>
+                            <p class="muted">세션 @member.SessionCount</p>
                         </div>
-                        @if (!device.Self)
-                        {
-                            <button type="button" class="text-btn" @onclick="() => Revoke(device)">@(device.Revoked ? "풀어 주기" : "차단")</button>
-                        }
+                        <button type="button" class="text-btn" @onclick="() => Pick(member)">다루기</button>
                     </li>
                 }
             </ul>
         }
+        @if (_picked is not null)
+        {
+            <label>이름 바꾸기</label>
+            <input @bind="_rename" maxlength="40" />
+            <button type="button" class="btn" @onclick="Rename">이름 저장</button>
+            <label>다른 구성원에게 합치기</label>
+            <select @bind="_mergeInto">
+                <option value="">고르기</option>
+                @foreach (var member in _members ?? [])
+                {
+                    if (member.Id == _picked.Id) continue;
+                    <option value="@member.Id">@member.Name</option>
+                }
+            </select>
+            <button type="button" class="btn" @onclick="Merge" disabled="@string.IsNullOrEmpty(_mergeInto)">합치기</button>
+            <button type="button" class="btn" @onclick="RevokeSessions">세션 끊기</button>
+            @if (!_picked.Self)
+            {
+                <button type="button" class="btn danger" @onclick="DeleteMember">구성원 지우기</button>
+            }
+        }
     }
     else
     {
-        <p class="hint">관리자 암호를 입력하면 이 기기가 관리자가 됩니다. 다른 로그인 계정은 없어요.</p>
+        <p class="hint">관리자 암호로 다시 들어가면 이 세션이 관리자가 됩니다. 지금 이름(@Prefs.UploaderName)은 그대로예요.</p>
         <input type="password" @bind="_adminCode" @bind:event="oninput" maxlength="64" placeholder="관리자 암호" autocomplete="off" />
-        <button type="button" class="btn" @onclick="ClaimAdmin" disabled="@(_adminBusy || _adminCode.Trim().Length < 4)">관리자 되기</button>
+        <button type="button" class="btn" @onclick="BecomeAdmin" disabled="@(_adminBusy || _adminCode.Trim().Length < 4)">관리자 코드로 다시 로그인</button>
     }
     @if (_adminError is not null)
     {
@@ -129,7 +146,6 @@
     [SupplyParameterFromQuery(Name = "need")]
     public string? Need { get; set; }
 
-    private string _name = "";
     private string _child = "딸";
     private string _birth = "2026-08-14";
     private StorageInfo? _storage;
@@ -139,15 +155,17 @@
     private string _adminCode = "";
     private bool _adminBusy;
     private string? _adminError;
-    private List<DeviceInfo>? _devices;
+    private List<MemberInfo>? _members;
+    private MemberInfo? _picked;
+    private string _rename = "";
+    private string _mergeInto = "";
 
     protected override async Task OnInitializedAsync()
     {
-        _name = Prefs.UploaderName;
         _child = Prefs.ChildName;
         _birth = Prefs.BirthDate.ToString("yyyy-MM-dd");
         await Reload();
-        await LoadDevices();
+        await LoadMembers();
     }
 
     private async Task Reload()
@@ -173,63 +191,104 @@
         catch (ApiException ex) { _storageError = ex.Message; }
     }
 
-    private async Task LoadDevices()
+    private async Task LoadMembers()
     {
         if (!Prefs.IsAdmin)
         {
-            _devices = null;
+            _members = null;
+            _picked = null;
             return;
         }
         try
         {
-            var page = await Api.ListDevicesAsync();
-            _devices = page.Items;
+            var page = await Api.ListMembersAsync();
+            _members = page.Items;
+            if (_picked is not null) _picked = _members.FirstOrDefault(item => item.Id == _picked.Id);
             _adminError = null;
         }
         catch (ApiException ex) { _adminError = ex.Message; }
     }
 
-    private async Task ClaimAdmin()
+    private void Pick(MemberInfo member)
+    {
+        _picked = member;
+        _rename = member.Name;
+        _mergeInto = "";
+    }
+
+    private async Task BecomeAdmin()
     {
         _adminBusy = true;
         _adminError = null;
         try
         {
-            await Api.ClaimAdminAsync(_adminCode);
+            var result = await Api.LoginAsync(_adminCode, Prefs.UploaderName, apply: false);
+            if (!result.Admin)
+            {
+                _adminError = "그 암호는 관리자 암호가 아니에요.";
+                return;
+            }
+            Prefs.RememberSession(result.Token);
+            Prefs.ApplySession(new SessionState { Member = result.Member, Admin = true });
+            await JS.InvokeVoidAsync("babyAlbum.saveSession", result.Token);
             _adminCode = "";
-            await LoadDevices();
+            await LoadMembers();
         }
         catch (ApiException ex) { _adminError = ex.Message; }
         finally { _adminBusy = false; }
     }
 
-    private async Task LeaveAdmin()
+    private async Task Logout()
     {
-        _adminBusy = true;
-        try
-        {
-            await Api.LeaveAdminAsync();
-            _devices = null;
-        }
-        catch (ApiException ex) { _adminError = ex.Message; }
-        finally { _adminBusy = false; }
+        await Api.LogoutAsync();
+        await JS.InvokeVoidAsync("babyAlbum.forgetSession");
+        Nav.NavigateTo("/login", forceLoad: true);
     }
 
-    private async Task Revoke(DeviceInfo device)
+    private async Task Rename()
     {
+        if (_picked is null) return;
         try
         {
-            await Api.UpdateDeviceAsync(device.Id, false, !device.Revoked);
-            await LoadDevices();
+            await Api.RenameMemberAsync(_picked.Id, _rename);
+            await LoadMembers();
         }
         catch (ApiException ex) { _adminError = ex.Message; }
     }
 
-    private async Task SaveName()
+    private async Task Merge()
     {
-        Prefs.RememberName(_name);
-        await JS.InvokeVoidAsync("babyAlbum.saveName", Prefs.UploaderName);
-        try { await Api.TouchDeviceAsync(); } catch (ApiException) { }
+        if (_picked is null || string.IsNullOrEmpty(_mergeInto)) return;
+        try
+        {
+            await Api.MergeMemberAsync(_picked.Id, _mergeInto);
+            _picked = null;
+            await LoadMembers();
+        }
+        catch (ApiException ex) { _adminError = ex.Message; }
+    }
+
+    private async Task RevokeSessions()
+    {
+        if (_picked is null) return;
+        try
+        {
+            await Api.RevokeSessionsAsync(_picked.Id);
+            await LoadMembers();
+        }
+        catch (ApiException ex) { _adminError = ex.Message; }
+    }
+
+    private async Task DeleteMember()
+    {
+        if (_picked is null) return;
+        try
+        {
+            await Api.DeleteMemberAsync(_picked.Id);
+            _picked = null;
+            await LoadMembers();
+        }
+        catch (ApiException ex) { _adminError = ex.Message; }
     }
 
     private async Task Theme(string theme)

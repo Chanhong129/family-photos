@@ -98,46 +98,72 @@ public sealed class PhotoApi
         if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "댓글을 지우지 못했어요.");
     }
 
-    public async Task<DeviceMe> TouchDeviceAsync()
+    public async Task<CodePreview> PreviewCodeAsync(string code)
     {
-        var response = await _http.PostAsJsonAsync("api/devices/touch", new { nickname = _settings.UploaderName });
-        var me = await ReadAsync<DeviceMe>(response);
-        _settings.ApplyMe(me);
-        return me;
+        var response = await _http.PostAsJsonAsync("api/auth/preview", new { code });
+        return await ReadAsync<CodePreview>(response);
     }
 
-    public async Task<DeviceMe> GetMeAsync()
+    public async Task<LoginResult> LoginAsync(string code, string name, bool apply = true)
     {
-        var response = await _http.GetAsync("api/devices/me");
-        var me = await ReadAsync<DeviceMe>(response);
-        _settings.ApplyMe(me);
-        return me;
+        var response = await _http.PostAsJsonAsync("api/auth/login", new { code, name });
+        var result = await ReadAsync<LoginResult>(response);
+        if (!apply) return result;
+        _settings.RememberSession(result.Token);
+        _settings.ApplySession(new SessionState { Member = result.Member, Admin = result.Admin });
+        return result;
     }
 
-    public async Task ClaimAdminAsync(string code)
+    public async Task<SessionState> GetSessionAsync()
     {
-        var response = await _http.PostAsJsonAsync("api/admin/claim", new { code });
-        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "관리자가 되지 못했어요.");
-        _settings.ApplyMe(new DeviceMe { IsAdmin = true, AdminEnabled = true });
+        var response = await _http.GetAsync("api/auth/session");
+        var state = await ReadAsync<SessionState>(response);
+        _settings.ApplySession(state);
+        return state;
     }
 
-    public async Task LeaveAdminAsync()
+    public async Task LogoutAsync()
     {
-        var response = await _http.PostAsync("api/admin/leave", new StringContent(""));
-        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "관리자 모드를 끄지 못했어요.");
-        _settings.ApplyMe(new DeviceMe { IsAdmin = false, AdminEnabled = _settings.AdminEnabled });
+        try
+        {
+            var response = await _http.PostAsync("api/auth/logout", new StringContent(""));
+            if (!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.Unauthorized)
+                throw new ApiException(await ErrorMessage(response) ?? "로그아웃하지 못했어요.");
+        }
+        finally
+        {
+            _settings.ClearSession();
+        }
     }
 
-    public async Task<DeviceList> ListDevicesAsync()
+    public async Task<MemberList> ListMembersAsync()
     {
-        var response = await _http.GetAsync("api/admin/devices");
-        return await ReadAsync<DeviceList>(response);
+        var response = await _http.GetAsync("api/admin/members");
+        return await ReadAsync<MemberList>(response);
     }
 
-    public async Task UpdateDeviceAsync(string id, bool? isAdmin, bool? revoked)
+    public async Task RenameMemberAsync(string id, string name)
     {
-        var response = await _http.PatchAsJsonAsync($"api/admin/devices/{id}", new { isAdmin, revoked });
-        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "기기를 바꾸지 못했어요.");
+        var response = await _http.PatchAsJsonAsync($"api/admin/members/{id}", new { name });
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "이름을 바꾸지 못했어요.");
+    }
+
+    public async Task MergeMemberAsync(string id, string intoId)
+    {
+        var response = await _http.PatchAsJsonAsync($"api/admin/members/{id}", new { mergeInto = intoId });
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "구성원을 합치지 못했어요.");
+    }
+
+    public async Task DeleteMemberAsync(string id)
+    {
+        var response = await _http.DeleteAsync($"api/admin/members/{id}");
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "구성원을 지우지 못했어요.");
+    }
+
+    public async Task RevokeSessionsAsync(string id)
+    {
+        var response = await _http.DeleteAsync($"api/admin/members/{id}/sessions");
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "세션을 끊지 못했어요.");
     }
 
     public async Task<StorageInfo> GetStorageAsync()

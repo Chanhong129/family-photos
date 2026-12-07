@@ -9,15 +9,7 @@
 <section class="upload">
     <p class="lead">여러 장을 한 번에 고르거나, 바탕화면에서는 이 칸으로 끌어다 놓으세요. 올리기 전에 긴 변 2,000px, 300KB 안팎으로 줄입니다.</p>
 
-    @if (string.IsNullOrWhiteSpace(Settings.UploaderName))
-    {
-        <label for="who">이 기기의 이름</label>
-        <input id="who" @bind="_name" @bind:event="oninput" maxlength="40" placeholder="엄마, 아빠, 할머니…" />
-    }
-    else
-    {
-        <p class="who-line"><span class="avatar">@Formatting.Initial(Settings.UploaderName)</span> @Settings.UploaderName 님으로 올려요. <a href="/settings">바꾸기</a></p>
-    }
+    <p class="who-line"><span class="avatar">@Formatting.Initial(Settings.UploaderName)</span> @Settings.UploaderName 님으로 올려요.</p>
 
     <div class="drop" @ref="_drop">
         <Icon Name="plus" />

@@ -46,16 +46,17 @@ try
     await js.InvokeVoidAsync("babyAlbum.applyTheme", settings.Theme);
     var config = await session.GetConfigAsync();
     settings.ApplyConfig(config);
-    if (settings.AccessCodeRequired && settings.AccessCode.Length > 0)
+    if (!string.IsNullOrEmpty(settings.SessionToken))
     {
-        var ok = await session.ProbeAsync();
-        settings.SetUnlocked(ok);
-        if (!ok) await js.InvokeVoidAsync("babyAlbum.forgetCode");
-    }
-    if (settings.Unlocked)
-    {
-        try { await session.TouchDeviceAsync(); }
-        catch (Exception) { }
+        try
+        {
+            await session.GetSessionAsync();
+        }
+        catch (Exception)
+        {
+            settings.ClearSession();
+            await js.InvokeVoidAsync("babyAlbum.forgetSession");
+        }
     }
 }
 catch (Exception)

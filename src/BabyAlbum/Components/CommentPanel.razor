@@ -30,7 +30,7 @@
                 {
                     <p>@comment.Body</p>
                 }
-                @if (Settings.CanEdit(comment.DeviceId))
+                @if (Settings.CanEdit(comment.MemberId, comment.AuthorName))
                 {
                     <div class="row">
                         <button type="button" class="text-btn" @onclick="() => BeginEdit(comment)">고치기</button>

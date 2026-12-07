@@ -10,6 +10,7 @@ public sealed class BootInfo
     [JsonPropertyName("code")] public string Code { get; set; } = "";
     [JsonPropertyName("introSeen")] public bool IntroSeen { get; set; }
     [JsonPropertyName("device")] public string Device { get; set; } = "";
+    [JsonPropertyName("session")] public string Session { get; set; } = "";
 }
 
 public sealed class LocalSettings
@@ -25,6 +26,8 @@ public sealed class LocalSettings
     public string ChildName { get; private set; } = "딸";
     public string AppName { get; private set; } = "이솔 사진첩";
     public string DeviceId { get; private set; } = "";
+    public string SessionToken { get; private set; } = "";
+    public string MemberId { get; private set; } = "";
     public bool IsAdmin { get; private set; }
     public bool AdminEnabled { get; private set; }
     public string ApiBase { get; set; } = "/";
@@ -39,15 +42,34 @@ public sealed class LocalSettings
         AccessCode = boot.Code?.Trim() ?? "";
         IntroSeen = boot.IntroSeen;
         DeviceId = boot.Device?.Trim().ToLowerInvariant() ?? "";
+        SessionToken = boot.Session?.Trim() ?? "";
     }
 
-    public bool CanEdit(string? ownerDeviceId) =>
-        IsAdmin || (!string.IsNullOrEmpty(ownerDeviceId) && string.Equals(ownerDeviceId, DeviceId, StringComparison.OrdinalIgnoreCase));
+    public bool CanEdit(string? ownerMemberId, string? legacyName) =>
+        IsAdmin
+        || (!string.IsNullOrEmpty(ownerMemberId) && string.Equals(ownerMemberId, MemberId, StringComparison.OrdinalIgnoreCase))
+        || (string.IsNullOrEmpty(ownerMemberId) && !string.IsNullOrEmpty(legacyName) && legacyName == UploaderName);
 
-    public void ApplyMe(DeviceMe me)
+    public void ApplySession(SessionState state)
     {
-        IsAdmin = me.IsAdmin;
-        AdminEnabled = me.AdminEnabled;
+        MemberId = state.Member.Id;
+        UploaderName = state.Member.Name;
+        IsAdmin = state.Admin;
+        Unlocked = true;
+        Changed?.Invoke();
+    }
+
+    public void RememberSession(string token)
+    {
+        SessionToken = token;
+    }
+
+    public void ClearSession()
+    {
+        SessionToken = "";
+        MemberId = "";
+        IsAdmin = false;
+        Unlocked = false;
         Changed?.Invoke();
     }
 

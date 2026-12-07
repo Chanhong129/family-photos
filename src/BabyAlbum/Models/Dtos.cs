@@ -29,7 +29,7 @@ public sealed class PhotoDto
     public bool HasDisplay { get; set; }
     public bool HasThumb { get; set; }
     public string? BatchId { get; set; }
-    public string? DeviceId { get; set; }
+    public string? MemberId { get; set; }
 }
 
 public sealed class PhotoPage
@@ -58,32 +58,46 @@ public sealed class CommentDto
     public string AuthorName { get; set; } = "";
     public string Body { get; set; } = "";
     public string CreatedAt { get; set; } = "";
-    public string? DeviceId { get; set; }
+    public string? MemberId { get; set; }
 }
 
-public sealed class DeviceMe
-{
-    public string? DeviceId { get; set; }
-    public string? Nickname { get; set; }
-    public bool IsAdmin { get; set; }
-    public bool Revoked { get; set; }
-    public bool AdminEnabled { get; set; }
-}
-
-public sealed class DeviceInfo
+public sealed class MemberRef
 {
     public string Id { get; set; } = "";
-    public string? Nickname { get; set; }
-    public bool IsAdmin { get; set; }
-    public bool Revoked { get; set; }
-    public string CreatedAt { get; set; } = "";
+    public string Name { get; set; } = "";
+}
+
+public sealed class LoginResult
+{
+    public string Token { get; set; } = "";
+    public MemberRef Member { get; set; } = new();
+    public bool Admin { get; set; }
+}
+
+public sealed class CodePreview
+{
+    public bool Admin { get; set; }
+    public List<string> Members { get; set; } = [];
+}
+
+public sealed class SessionState
+{
+    public MemberRef Member { get; set; } = new();
+    public bool Admin { get; set; }
+}
+
+public sealed class MemberInfo
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
     public string LastSeenAt { get; set; } = "";
+    public int SessionCount { get; set; }
     public bool Self { get; set; }
 }
 
-public sealed class DeviceList
+public sealed class MemberList
 {
-    public List<DeviceInfo> Items { get; set; } = [];
+    public List<MemberInfo> Items { get; set; } = [];
 }
 
 public sealed class CommentPage
