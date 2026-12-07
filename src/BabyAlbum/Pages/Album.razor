@@ -5,7 +5,7 @@
 
 <PageTitle>달력</PageTitle>
 
-<section class="cal" @ontouchstart="TouchStart" @ontouchend="TouchEnd" @onkeydown="OnKey" tabindex="0">
+<section class="cal" @ontouchstart="TouchStart" @ontouchmove="TouchMove" @ontouchend="TouchEnd" @onkeydown="OnKey" tabindex="0">
     <div class="cal-head">
         <button type="button" class="icon-btn" @onclick="Prev" aria-label="이전 달"><Icon Name="chevron-left" /></button>
         <div>
@@ -28,7 +28,8 @@
         <p class="error">@_error</p>
         <button type="button" class="btn" @onclick="Load">다시 시도</button>
     }
-    <div class="days @(_loading ? "dim" : "")">
+    <div class="days-viewport">
+    <div class="days @(_loading ? "dim" : "")" style="@SlideStyle">
         @foreach (var cell in _cells)
         {
             var iso = cell.Date.ToString("yyyy-MM-dd");
@@ -46,7 +47,7 @@
                 <button type="button"
                         class="day @(today ? "today" : "") @(birth ? "birth" : "") @(info is null ? "empty" : "")"
                         @onclick="() => OpenDay(iso)"
-                        aria-label="@Aria(cell.Date, info, birth)">
+                        aria-label="@Aria(cell.Date, info, birth, _moments.GetValueOrDefault(iso))">
                     @if (info?.ThumbPhotoId is not null)
                     {
                         <AuthImage PhotoId="@info.ThumbPhotoId" Alt="" />
@@ -56,13 +57,22 @@
                     {
                         <span class="birth-mark">탄생</span>
                     }
+                    else if (Anniversaries.Label(Settings.BirthDate, cell.Date) is { } mark)
+                    {
+                        <span class="birth-mark">@mark</span>
+                    }
                     @if (info is not null && info.Count > 1)
                     {
                         <span class="count">@info.Count</span>
                     }
+                    @if (_moments.ContainsKey(iso))
+                    {
+                        <span class="moment-dot" title="@_moments[iso]"></span>
+                    }
                 </button>
             }
         }
+    </div>
     </div>
     @if (!_loading && _error is null && _byDate.Count == 0)
     {
@@ -77,15 +87,30 @@
     private string? _error;
     private CalendarCell[] _cells = [];
     private readonly Dictionary<string, CalendarDayDto> _byDate = new();
+    private readonly Dictionary<string, string> _moments = new();
     private readonly DateOnly _today = DateOnly.FromDateTime(DateTime.Today);
     private double _sx;
     private double _sy;
+    private double _drag;
+    private bool _anim;
     private bool IsThisMonth => _year == _today.Year && _month == _today.Month;
+    private string SlideStyle => $"transform: translateX({_drag.ToString(System.Globalization.CultureInfo.InvariantCulture)}px); transition: {(_anim ? "transform .28s ease" : "none")}";
 
-    protected override async Task OnInitializedAsync()
+    [SupplyParameterFromQuery(Name = "month")]
+    public string? MonthQuery { get; set; }
+
+    protected override async Task OnParametersSetAsync()
     {
-        _year = _today.Year;
-        _month = _today.Month;
+        var nextYear = _today.Year;
+        var nextMonth = _today.Month;
+        if (MonthQuery is not null && MonthQuery.Length == 7 && int.TryParse(MonthQuery[..4], out var y) && int.TryParse(MonthQuery[5..], out var m) && m is >= 1 and <= 12)
+        {
+            nextYear = y;
+            nextMonth = m;
+        }
+        if (_cells.Length > 0 && nextYear == _year && nextMonth == _month) return;
+        _year = nextYear;
+        _month = nextMonth;
         await Load();
     }
 
@@ -99,11 +124,19 @@
             var month = await Api.GetMonthAsync(_year, _month);
             _byDate.Clear();
             foreach (var day in month.Days) _byDate[day.Date] = day;
+            var start = new DateOnly(_year, _month, 1);
+            var marks = await Api.GetMilestonesAsync(start.ToString("yyyy-MM-dd"), start.AddMonths(1).ToString("yyyy-MM-dd"));
+            _moments.Clear();
+            foreach (var mark in marks.Items)
+            {
+                if (!_moments.ContainsKey(mark.HappenedOn)) _moments[mark.HappenedOn] = mark.Title;
+            }
         }
         catch (ApiException ex)
         {
             _error = ex.Message;
             _byDate.Clear();
+            _moments.Clear();
         }
         finally
         {
@@ -111,28 +144,16 @@
         }
     }
 
-    private async Task Prev()
+    private void Prev() => GoMonth(-1);
+    private void Next() => GoMonth(1);
+
+    private void GoMonth(int delta)
     {
-        var cursor = new DateOnly(_year, _month, 1).AddMonths(-1);
-        _year = cursor.Year;
-        _month = cursor.Month;
-        await Load();
+        var cursor = new DateOnly(_year, _month, 1).AddMonths(delta);
+        Nav.NavigateTo($"/?month={cursor:yyyy-MM}", replace: true);
     }
 
-    private async Task Next()
-    {
-        var cursor = new DateOnly(_year, _month, 1).AddMonths(1);
-        _year = cursor.Year;
-        _month = cursor.Month;
-        await Load();
-    }
-
-    private async Task ThisMonth()
-    {
-        _year = _today.Year;
-        _month = _today.Month;
-        await Load();
-    }
+    private void ThisMonth() => Nav.NavigateTo($"/?month={_today:yyyy-MM}", replace: true);
 
     private void OpenDay(string iso) => Nav.NavigateTo($"/day/{iso}");
 
@@ -141,6 +162,17 @@
         if (e.Touches.Length == 0) return;
         _sx = e.Touches[0].ClientX;
         _sy = e.Touches[0].ClientY;
+        _anim = false;
+        _drag = 0;
+    }
+
+    private void TouchMove(TouchEventArgs e)
+    {
+        if (e.Touches.Length == 0) return;
+        var dx = e.Touches[0].ClientX - _sx;
+        var dy = e.Touches[0].ClientY - _sy;
+        if (Math.Abs(dy) > Math.Abs(dx)) return;
+        _drag = dx;
     }
 
     private async Task TouchEnd(TouchEventArgs e)
@@ -148,22 +180,33 @@
         if (e.ChangedTouches.Length == 0) return;
         var dx = e.ChangedTouches[0].ClientX - _sx;
         var dy = e.ChangedTouches[0].ClientY - _sy;
-        if (Math.Abs(dx) < 48 || Math.Abs(dx) < Math.Abs(dy)) return;
-        if (dx < 0) await Next();
-        else await Prev();
+        if (Math.Abs(dx) < 64 || Math.Abs(dx) < Math.Abs(dy))
+        {
+            _anim = true;
+            _drag = 0;
+            return;
+        }
+        _anim = true;
+        _drag = dx < 0 ? -320 : 320;
+        StateHasChanged();
+        await Task.Delay(220);
+        GoMonth(dx < 0 ? 1 : -1);
+        _anim = false;
+        _drag = 0;
     }
 
-    private async Task OnKey(KeyboardEventArgs e)
+    private void OnKey(KeyboardEventArgs e)
     {
-        if (e.Key == "ArrowLeft") await Prev();
-        else if (e.Key == "ArrowRight") await Next();
+        if (e.Key == "ArrowLeft") Prev();
+        else if (e.Key == "ArrowRight") Next();
     }
 
-    private static string Aria(DateOnly date, CalendarDayDto? info, bool birth)
+    private static string Aria(DateOnly date, CalendarDayDto? info, bool birth, string? moment)
     {
         var text = $"{date.Month}월 {date.Day}일";
         if (birth) text += ", 태어난 날";
         if (info is not null) text += $", 사진 {info.Count}장";
+        if (moment is not null) text += $", {moment}";
         return text;
     }
 }

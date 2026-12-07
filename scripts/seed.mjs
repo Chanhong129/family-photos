@@ -32,6 +32,7 @@ const photos = [
   ["2026-11-22", 13, "할머니", "백일상 앞", 5],
   ["2026-12-01", 15, "엄마", "겨울 옷", 2],
   ["2026-12-03", 10, "아빠", "오늘", 4],
+  ["2026-12-03", 11, "아빠", "같이 올린 한 장 더", 1],
 ];
 
 const palettes = [
@@ -84,7 +85,10 @@ if (!reset.ok) {
   throw new Error(`시드 초기화 실패 (${reset.status}). .dev.vars 에 ALLOW_DEV_SEED=true 와 암호가 있는지 확인하세요. ${text}`);
 }
 
+const batches = new Map();
 for (const [date, hour, who, memo, hue] of photos) {
+  const batchKey = `${date}:${who}`;
+  if (!batches.has(batchKey)) batches.set(batchKey, crypto.randomUUID());
   const display = encodePng(720, 960, paint(720, 960, hue));
   const thumb = encodePng(240, 320, paint(240, 320, hue));
   const created = await request("/api/photos", {
@@ -100,6 +104,7 @@ for (const [date, hour, who, memo, hue] of photos) {
       mediaKind: "photo",
       displayContentType: "image/png",
       thumbContentType: "image/png",
+      batchId: batches.get(`${date}:${who}`),
     }),
   });
   await request(`/api/photos/${created.id}/content?variant=display`, {
@@ -139,4 +144,24 @@ if (birth) {
     body: JSON.stringify({ authorName: "엄마", body: "고생했어. 우리 딸 안녕." }),
   });
 }
+await request("/api/growth", {
+  method: "POST",
+  headers: { ...headers, "Content-Type": "application/json" },
+  body: JSON.stringify({ measuredOn: "2026-08-14", heightCm: 49.5, weightKg: 3.2, headCm: 34.0, memo: "태어난 날" }),
+});
+await request("/api/growth", {
+  method: "POST",
+  headers: { ...headers, "Content-Type": "application/json" },
+  body: JSON.stringify({ measuredOn: "2026-12-01", heightCm: 62.0, weightKg: 6.4, headCm: 40.5, memo: "네 달" }),
+});
+await request("/api/milestones", {
+  method: "POST",
+  headers: { ...headers, "Content-Type": "application/json" },
+  body: JSON.stringify({ title: "뒤집기", happenedOn: "2026-12-06", memo: "거실에서" }),
+});
+await request("/api/family", {
+  method: "PUT",
+  headers: { ...headers, "Content-Type": "application/json" },
+  body: JSON.stringify({ birthDate: "2026-08-14", childName: "딸" }),
+});
 console.log(`샘플 ${photos.length}장을 올렸습니다.`);

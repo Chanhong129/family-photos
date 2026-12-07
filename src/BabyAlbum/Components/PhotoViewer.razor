@@ -2,19 +2,24 @@
 @inject PhotoApi Api
 @inject LocalSettings Settings
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 @implements IDisposable
 
 @if (Viewer.IsOpen && Viewer.Current is { } photo)
 {
     <div class="viewer" @ontouchstart="TouchStart" @ontouchend="TouchEnd" @onkeydown="OnKey" tabindex="-1" @ref="_root">
         <div class="viewer-top">
-            <button type="button" class="icon-btn light" @onclick="Viewer.Close" aria-label="닫기"><Icon Name="close" /></button>
+            <button type="button" class="icon-btn light" @onclick="RequestClose" aria-label="닫기"><Icon Name="close" /></button>
             <span>@(Viewer.Photos.Count > 1 ? $"{Viewer.Index + 1} / {Viewer.Photos.Count}" : "")</span>
             <button type="button" class="icon-btn light" @onclick="Download" aria-label="사진 받기"><Icon Name="download" /></button>
         </div>
-        <div class="viewer-stage" @onclick="Viewer.Close">
+        <div class="viewer-stage" @onclick="RequestClose" @ontouchend="OnPhotoTap">
             <div class="viewer-frame" @onclick="Swallow" @onclick:stopPropagation="true">
                 <AuthImage PhotoId="@photo.Id" Variant="display" Alt="@Alt(photo)" Class="viewer-img" />
+                @if (_heart)
+                {
+                    <span class="big-heart" aria-hidden="true"><Icon Name="heart-on" /></span>
+                }
             </div>
         </div>
         <div class="viewer-meta">
@@ -23,9 +28,16 @@
                 <p class="note">큰 사진은 용량 정리로 지워졌어요. @(photo.HasOriginal ? "원본으로 보여 드려요." : "썸네일만 남았어요.")</p>
             }
             <p class="viewer-date">@Formatting.DayHeading(photo.TakenDate)</p>
-            @if (!string.IsNullOrWhiteSpace(photo.Memo))
+            @if (_editing)
             {
-                <p class="viewer-memo">@photo.Memo</p>
+                <form class="comment-form" @onsubmit="SaveMemo" @onsubmit:preventDefault>
+                    <input @bind="_memo" maxlength="140" aria-label="메모" />
+                    <button class="btn small" type="submit">저장</button>
+                </form>
+            }
+            else
+            {
+                <button type="button" class="text-btn" @onclick="StartMemo">@(string.IsNullOrWhiteSpace(photo.Memo) ? "메모 남기기" : photo.Memo)</button>
             }
             <p class="muted">@photo.UploaderName · @Formatting.Time(photo.UploadedAt)</p>
             @if (_error is not null)
@@ -68,6 +80,10 @@
     private bool _comments;
     private bool _confirm;
     private bool _busy;
+    private bool _editing;
+    private bool _heart;
+    private string _memo = "";
+    private DateTime _lastTap;
     private string? _error;
     private string? _seenId;
     private double _sx;
@@ -96,6 +112,52 @@
 
     private void Swallow() { }
 
+    private async Task RequestClose()
+    {
+        if (Viewer.HistoryPushed)
+        {
+            Viewer.HistoryPushed = false;
+            await JS.InvokeVoidAsync("history.back");
+            return;
+        }
+        Viewer.Close();
+    }
+
+    private async Task OnPhotoTap(TouchEventArgs _)
+    {
+        var now = DateTime.UtcNow;
+        if ((now - _lastTap).TotalMilliseconds < 320)
+        {
+            _heart = true;
+            await Like();
+            StateHasChanged();
+            await Task.Delay(700);
+            _heart = false;
+        }
+        _lastTap = now;
+    }
+
+    private void StartMemo()
+    {
+        _memo = Viewer.Current?.Memo ?? "";
+        _editing = true;
+    }
+
+    private async Task SaveMemo()
+    {
+        if (Viewer.Current is not { } photo) return;
+        try
+        {
+            await Api.UpdateMemoAsync(photo.Id, _memo);
+            photo.Memo = string.IsNullOrWhiteSpace(_memo) ? null : _memo.Trim();
+            _editing = false;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
     private static string Alt(PhotoDto photo) =>
         string.IsNullOrWhiteSpace(photo.Memo) ? Formatting.DayHeading(photo.TakenDate) : photo.Memo!;
 
@@ -117,7 +179,7 @@
 
     private void OnKey(KeyboardEventArgs e)
     {
-        if (e.Key == "Escape") Viewer.Close();
+        if (e.Key == "Escape") _ = RequestClose();
         else if (e.Key == "ArrowRight") Viewer.Step(1);
         else if (e.Key == "ArrowLeft") Viewer.Step(-1);
     }
@@ -127,7 +189,7 @@
         if (Viewer.Current is not { } photo) return;
         if (string.IsNullOrWhiteSpace(Settings.UploaderName))
         {
-            Viewer.Close();
+            _ = RequestClose();
             Nav.NavigateTo("/settings?need=name");
             return;
         }

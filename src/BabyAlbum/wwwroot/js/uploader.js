@@ -63,7 +63,9 @@ export async function addFiles(fileList) {
       takenDate = localDate(now);
       takenAt = now.toISOString();
     }
-    queue.set(id, { id, file, takenAt, takenDate, memo: "" });
+    const record = { id, file, takenAt, takenDate, memo: "" };
+    queue.set(id, record);
+    await persistItem(record);
     added.push({
       id,
       name: file.name,
@@ -146,7 +148,7 @@ export function clickInput(input) {
   input?.click();
 }
 
-export async function uploadOne(id, apiBase, accessCode, uploaderName, includeOriginal, dotnet) {
+export async function uploadOne(id, apiBase, accessCode, uploaderName, includeOriginal, batchId, dotnet) {
   const item = queue.get(id);
   if (!item) return { ok: false, error: "파일을 찾지 못했어요." };
   const report = (pct) => dotnet?.invokeMethodAsync("OnProgress", id, pct);
@@ -167,6 +169,7 @@ export async function uploadOne(id, apiBase, accessCode, uploaderName, includeOr
       displayContentType: prepared.display.type || "image/jpeg",
       thumbContentType: prepared.thumb.type || "image/jpeg",
       originalContentType: includeOriginal ? fileType(item.file) : null,
+      batchId: batchId || null,
     };
     const created = await postJson(apiBase, "api/photos", meta, headers);
     if (!created.ok) return created;
@@ -180,6 +183,7 @@ export async function uploadOne(id, apiBase, accessCode, uploaderName, includeOr
     const done = await postJson(apiBase, `api/photos/${photoId}/complete`, {}, headers);
     if (!done.ok) return done;
     queue.delete(id);
+    await forgetItem(id);
     await report(100);
     return { ok: true };
   } catch (err) {
@@ -262,6 +266,71 @@ async function encode(bitmap, maxEdge, targetBytes) {
   }
   if (!blob) throw new Error("사진을 줄이지 못했어요.");
   return { blob, width: w, height: h };
+}
+
+function db() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("baby-album", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("queue", { keyPath: "id" });
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function persistItem(item) {
+  try {
+    const database = await db();
+    await new Promise((resolve, reject) => {
+      const tx = database.transaction("queue", "readwrite");
+      tx.objectStore("queue").put({
+        id: item.id,
+        name: item.file.name,
+        type: item.file.type,
+        blob: item.file,
+        takenAt: item.takenAt,
+        takenDate: item.takenDate,
+        memo: item.memo || "",
+      });
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    /* 저장이 실패해도 이번 세션의 올리기는 계속됩니다. */
+  }
+}
+
+async function forgetItem(id) {
+  try {
+    const database = await db();
+    await new Promise((resolve, reject) => {
+      const tx = database.transaction("queue", "readwrite");
+      tx.objectStore("queue").delete(id);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch { /* ignore */ }
+}
+
+export async function restoreQueue() {
+  const database = await db();
+  const rows = await new Promise((resolve, reject) => {
+    const tx = database.transaction("queue", "readonly");
+    const req = tx.objectStore("queue").getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
+  const restored = [];
+  for (const row of rows) {
+    if (queue.has(row.id)) continue;
+    const file = new File([row.blob], row.name || "photo.jpg", { type: row.type || "image/jpeg" });
+    queue.set(row.id, { id: row.id, file, takenAt: row.takenAt, takenDate: row.takenDate, memo: row.memo || "" });
+    restored.push({ id: row.id, name: file.name, takenDate: row.takenDate, memo: row.memo || "" });
+  }
+  return restored;
+}
+
+export function pendingIds() {
+  return [...queue.keys()];
 }
 
 function render(bitmap, w, h, quality) {

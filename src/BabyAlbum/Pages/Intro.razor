@@ -51,17 +51,15 @@
 
     protected override async Task OnInitializedAsync()
     {
-        if (Settings.Unlocked || !Settings.AccessCodeRequired)
+        try
         {
-            try
-            {
-                var page = await Api.ListAsync(null, null, 6);
-                _photos.AddRange(page.Items);
-            }
-            catch (ApiException)
-            {
-                // 첫 화면은 사진이 없어도 열립니다.
-            }
+            var page = await Api.ListAsync(null, null, 8, "desc", "uploaded");
+            _photos.AddRange(page.Items);
+            StateHasChanged();
+        }
+        catch (ApiException)
+        {
+            // 사진을 못 불러와도 글자는 남습니다.
         }
         _ = Cycle(_cts.Token);
     }

@@ -27,6 +27,7 @@ public sealed class PhotoDto
     public bool DisplayPruned { get; set; }
     public bool HasDisplay { get; set; }
     public bool HasThumb { get; set; }
+    public string? BatchId { get; set; }
 }
 
 public sealed class PhotoPage
@@ -96,6 +97,56 @@ public sealed class LogPage
 {
     public List<LogItem> Items { get; set; } = [];
     public string? NextCursor { get; set; }
+}
+
+public sealed class FamilyProfile
+{
+    public string BirthDate { get; set; } = "2026-08-14";
+    public string ChildName { get; set; } = "딸";
+}
+
+public sealed class GrowthEntry
+{
+    public string Id { get; set; } = "";
+    public string MeasuredOn { get; set; } = "";
+    public double? HeightCm { get; set; }
+    public double? WeightKg { get; set; }
+    public double? HeadCm { get; set; }
+    public string? Memo { get; set; }
+}
+
+public sealed class GrowthPage
+{
+    public List<GrowthEntry> Items { get; set; } = [];
+}
+
+public sealed class MilestoneDto
+{
+    public string Id { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string HappenedOn { get; set; } = "";
+    public string? Memo { get; set; }
+    public string? PhotoId { get; set; }
+}
+
+public sealed class MilestonePage
+{
+    public List<MilestoneDto> Items { get; set; } = [];
+}
+
+public sealed class WhoTable
+{
+    public int[] Months { get; set; } = [];
+    public WhoSeries Height { get; set; } = new();
+    public WhoSeries Weight { get; set; } = new();
+    public WhoSeries Head { get; set; } = new();
+}
+
+public sealed class WhoSeries
+{
+    public double[] P3 { get; set; } = [];
+    public double[] P50 { get; set; } = [];
+    public double[] P97 { get; set; } = [];
 }
 
 public sealed class ApiError

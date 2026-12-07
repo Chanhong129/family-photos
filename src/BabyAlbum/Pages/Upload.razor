@@ -1,6 +1,7 @@
 @page "/upload"
 @inject IJSRuntime JS
 @inject LocalSettings Settings
+@inject UploadHub Hub
 @implements IAsyncDisposable
 
 <PageTitle>사진 올리기</PageTitle>
@@ -93,6 +94,7 @@
     private bool _running;
     private string? _error;
     private bool _bound;
+    private bool _alive = true;
 
     private int ReadyCount => _items.Count(item => item.Status == "ready" && !string.IsNullOrEmpty(item.Id));
     private bool CanStart => !_running && ReadyCount > 0 && !string.IsNullOrWhiteSpace(NameNow);
@@ -175,37 +177,31 @@
         }
         _running = true;
         _error = null;
-        foreach (var item in _items.Where(entry => entry.Status == "ready" && entry.Id is not null).ToList())
+        var batchId = Guid.NewGuid().ToString();
+        var ready = _items.Where(entry => entry.Status == "ready" && entry.Id is not null).ToList();
+        foreach (var item in ready) item.Status = "uploading";
+        try
         {
-            item.Status = "uploading";
-            item.Progress = 0;
-            StateHasChanged();
-            try
+            await Hub.RunAsync(ready.Select(item => item.Id!).ToList(), _original, batchId);
+            if (_alive)
             {
-                var result = await _mod.InvokeAsync<JsUploadResult>(
-                    "uploadOne", item.Id, Settings.ApiBase, Settings.AccessCode, Settings.UploaderName, _original, _self);
-                if (result.Ok)
+                foreach (var item in ready)
                 {
                     item.Status = "done";
                     item.Progress = 100;
                 }
-                else
-                {
-                    item.Status = "error";
-                    item.Error = result.Error ?? "올리지 못했어요.";
-                }
             }
-            catch (JSException ex)
-            {
-                item.Status = "error";
-                item.Error = ex.Message;
-            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
         }
         _running = false;
     }
 
     public async ValueTask DisposeAsync()
     {
+        _alive = false;
         if (_mod is not null)
         {
             try

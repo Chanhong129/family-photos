@@ -32,6 +32,7 @@ export interface PhotoRow {
   thumb_content_type: string | null;
   original_content_type: string | null;
   display_pruned_at: string | null;
+  batch_id?: string | null;
   like_count?: number;
   comment_count?: number;
   liked_by_me?: number;

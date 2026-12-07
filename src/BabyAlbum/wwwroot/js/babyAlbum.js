@@ -42,6 +42,23 @@ window.babyAlbum = {
     if (history.length > 1) history.back();
     else location.assign("/");
   },
+  pushOverlay() {
+    history.pushState({ babyOverlay: 1 }, "");
+  },
+  bindPop(dotnet) {
+    if (window.__babyPop) return;
+    window.__babyPop = () => dotnet.invokeMethodAsync("OnBrowserBack");
+    window.addEventListener("popstate", window.__babyPop);
+  },
+  saveScroll(key) {
+    sessionStorage.setItem("ba-scroll:" + key, String(window.scrollY || 0));
+  },
+  restoreScroll(key) {
+    const raw = sessionStorage.getItem("ba-scroll:" + key);
+    if (!raw) return;
+    const y = Number(raw);
+    requestAnimationFrame(() => window.scrollTo(0, y));
+  },
   observeSentinel(el, dotnet) {
     if (!el) return;
     const io = new IntersectionObserver((entries) => {

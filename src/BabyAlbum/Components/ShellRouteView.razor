@@ -32,10 +32,11 @@ else
         var login = page == typeof(Pages.Login);
         var authed = Settings.Unlocked || !Settings.AccessCodeRequired;
 
-        if (!Settings.IntroSeen && !intro) return "/intro";
-        if (Settings.IntroSeen && Settings.AccessCodeRequired && !Settings.Unlocked && !login) return "/login";
-        if (Settings.IntroSeen && intro) return authed ? "/" : "/login";
-        if (authed && login && Settings.IntroSeen) return "/";
+        // 소개는 암호가 있는 뒤에만 사진을 불러올 수 있어서, 잠겨 있으면 로그인으로 보냅니다.
+        if (!authed && !login) return "/login";
+        if (authed && !Settings.IntroSeen && !intro) return "/intro";
+        if (authed && Settings.IntroSeen && intro) return "/";
+        if (authed && login) return Settings.IntroSeen ? "/" : "/intro";
         return null;
     }
 

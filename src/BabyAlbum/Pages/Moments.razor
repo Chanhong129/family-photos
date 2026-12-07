@@ -1,0 +1,83 @@
+@page "/moments"
+@inject PhotoApi Api
+
+<PageTitle>첫 순간들</PageTitle>
+
+<section class="sheet">
+    <p class="lead">처음 한 일들을 날짜와 함께 남겨요. 달력에는 작은 표시가 붙고, 50일·100일·200일·매달 생일·첫 돌은 생일로부터 알아서 보여 줍니다.</p>
+    @if (_error is not null) { <p class="error">@_error</p> }
+    <div class="chips">
+        @foreach (var preset in Presets)
+        {
+            <button type="button" class="btn small" @onclick="() => _title = preset">@preset</button>
+        }
+    </div>
+    <ul class="timeline">
+        @foreach (var item in _items.OrderByDescending(row => row.HappenedOn))
+        {
+            <li>
+                @if (item.PhotoId is not null)
+                {
+                    <AuthImage PhotoId="@item.PhotoId" Variant="thumb" Alt="" />
+                }
+                <div>
+                    <strong>@item.Title</strong>
+                    <p class="muted">@Formatting.DayHeading(item.HappenedOn)</p>
+                    @if (!string.IsNullOrWhiteSpace(item.Memo)) { <p>@item.Memo</p> }
+                </div>
+                <button type="button" class="text-btn" @onclick="() => Remove(item)">지우기</button>
+            </li>
+        }
+    </ul>
+    <h2>새 순간</h2>
+    <label>이름</label>
+    <input @bind="_title" maxlength="40" placeholder="뒤집기" />
+    <label>날짜</label>
+    <input type="date" value="@_date" @onchange="e => _date = e.Value?.ToString() ?? _date" />
+    <label>메모</label>
+    <input @bind="_memo" maxlength="200" />
+    <button type="button" class="btn primary" @onclick="Save">남기기</button>
+</section>
+
+@code {
+    private static readonly string[] Presets = ["뒤집기", "배밀이", "기기", "앉기", "서기", "첫걸음", "첫 이", "첫 단어", "첫 이유식", "첫 웃음"];
+    private readonly List<MilestoneDto> _items = [];
+    private string _title = "";
+    private string _date = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+    private string _memo = "";
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var page = await Api.GetMilestonesAsync();
+            _items.AddRange(page.Items);
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private async Task Save()
+    {
+        try
+        {
+            await Api.SaveMilestoneAsync(new MilestoneDto { Title = _title, HappenedOn = _date, Memo = _memo }, create: true);
+            var page = await Api.GetMilestonesAsync();
+            _items.Clear();
+            _items.AddRange(page.Items);
+            _title = _memo = "";
+            _error = null;
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private async Task Remove(MilestoneDto item)
+    {
+        try
+        {
+            await Api.DeleteMilestoneAsync(item.Id);
+            _items.Remove(item);
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+}

@@ -3,6 +3,8 @@
 @inject NavigationManager Nav
 @inject LocalSettings Settings
 @inject ViewerState Viewer
+@inject UploadHub Hub
+@inject PhotoApi Api
 @inject IJSRuntime JS
 
 <div class="shell">
@@ -50,6 +52,10 @@
             </p>
             <nav>
                 <NavLink href="/" Match="NavLinkMatch.All" @onclick="CloseDrawer"><Icon Name="calendar" /> 앨범</NavLink>
+                <NavLink href="/moments" @onclick="CloseDrawer"><Icon Name="spark" /> 첫 순간들</NavLink>
+                <NavLink href="/growth" @onclick="CloseDrawer"><Icon Name="sprout" /> 쑥쑥 성장일기</NavLink>
+                <NavLink href="/highlights" @onclick="CloseDrawer"><Icon Name="film" /> 하이라이트</NavLink>
+                <NavLink href="/recap" @onclick="CloseDrawer"><Icon Name="story" /> 이달의 이야기</NavLink>
                 <NavLink href="/upload" @onclick="CloseDrawer"><Icon Name="plus" /> 사진 올리기</NavLink>
                 <NavLink href="/log" @onclick="CloseDrawer"><Icon Name="list" /> 올린 기록</NavLink>
                 <NavLink href="/settings" @onclick="CloseDrawer"><Icon Name="settings" /> 설정</NavLink>
@@ -58,6 +64,10 @@
         </aside>
     }
 
+    @if (Hub.Running || Hub.Message is not null)
+    {
+        <div class="upload-pill" role="status">@Hub.Message @(Hub.Running ? $"{Hub.Percent}%" : "")</div>
+    }
     <main class="main @(ShowTabs ? "with-tabs" : "")">
         @Body
     </main>
@@ -88,7 +98,7 @@
 @code {
     private bool _drawer;
     private string Rel => "/" + Nav.ToBaseRelativePath(Nav.Uri).Trim('/');
-    private bool ShowTabs => Rel is "/" or "/feed" or "/grid";
+    private bool ShowTabs => Rel is "/" or "/feed" or "/grid" || Rel.StartsWith("/?");
     private bool ShowBack => !ShowTabs;
     private bool ShowUpload => ShowTabs || Rel.StartsWith("/day");
     private bool ShowAge => ShowTabs;
@@ -99,15 +109,60 @@
         "/upload" => "사진 올리기",
         "/log" => "올린 기록",
         "/settings" => "설정",
+        "/growth" => "쑥쑥 성장일기",
+        "/moments" => "첫 순간들",
+        "/highlights" => "하이라이트",
+        "/recap" => "이달의 이야기",
         _ when Rel.StartsWith("/day") => "그날의 사진",
+        _ when Rel.StartsWith("/highlights") => "하이라이트",
         _ => Settings.AppName,
     };
+
+    private DotNetObjectReference<MainLayout>? _self;
+    private bool _popBound;
 
     protected override void OnInitialized()
     {
         Nav.LocationChanged += OnChanged;
         Settings.Changed += OnChanged;
-        Viewer.Changed += OnChanged;
+        Viewer.Changed += OnViewer;
+        Hub.Changed += OnChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_popBound) return;
+        _popBound = true;
+        _self = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("babyAlbum.bindPop", _self);
+        if (Settings.Unlocked)
+        {
+            try
+            {
+                var family = await Api.GetFamilyAsync();
+                Settings.ApplyFamily(family.BirthDate, family.ChildName);
+            }
+            catch (ApiException) { }
+            await Hub.ResumeIfNeededAsync();
+        }
+    }
+
+    private void OnViewer()
+    {
+        if (Viewer.IsOpen && !Viewer.HistoryPushed)
+        {
+            Viewer.HistoryPushed = true;
+            _ = JS.InvokeVoidAsync("babyAlbum.pushOverlay");
+        }
+        OnChanged();
+    }
+
+    [JSInvokable]
+    public void OnBrowserBack()
+    {
+        if (!Viewer.IsOpen) return;
+        Viewer.HistoryPushed = false;
+        Viewer.Close();
     }
 
     private void OnChanged(object? sender, LocationChangedEventArgs e) => OnChanged();
@@ -134,6 +189,8 @@
     {
         Nav.LocationChanged -= OnChanged;
         Settings.Changed -= OnChanged;
-        Viewer.Changed -= OnChanged;
+        Viewer.Changed -= OnViewer;
+        Hub.Changed -= OnChanged;
+        _self?.Dispose();
     }
 }

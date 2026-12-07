@@ -66,7 +66,7 @@
             }
             Settings.RememberCode(code);
             await JS.InvokeVoidAsync("babyAlbum.saveCode", code);
-            Nav.NavigateTo("/");
+            Nav.NavigateTo(Settings.IntroSeen ? "/" : "/intro");
         }
         catch (ApiException ex)
         {

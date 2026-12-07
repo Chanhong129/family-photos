@@ -1,0 +1,172 @@
+@page "/recap"
+@layout EmptyLayout
+@inject PhotoApi Api
+@inject LocalSettings Settings
+@inject NavigationManager Nav
+@implements IDisposable
+
+<PageTitle>이달의 이야기</PageTitle>
+
+<section class="story recap" @onclick="Advance" @ontouchstart="TouchStart" @ontouchend="TouchEnd">
+    <div class="story-bars">
+        @for (var i = 0; i < Frames; i++)
+        {
+            <span class="@(i < _frame ? "done" : i == _frame ? "now" : "")"></span>
+        }
+    </div>
+    <button type="button" class="icon-btn light story-x" @onclick="Close" @onclick:stopPropagation="true" aria-label="닫기"><Icon Name="close" /></button>
+    @if (_frame == 0)
+    {
+        <div class="story-card title-card" @key="_frame">
+            @if (_cover is not null)
+            {
+                <AuthImage PhotoId="@_cover.Id" Variant="display" Alt="" Class="story-photo ken" />
+            }
+            <div class="story-caption">
+                <p class="eyebrow">@($"{_month.Year}년 {_month.Month}월")</p>
+                <h1>@($"{_month.Year}년 {_month.Month}월,")<br />@($"우리 {Settings.ChildName}의 한 달")</h1>
+            </div>
+        </div>
+    }
+    else if (_frame == 1)
+    {
+        <div class="story-card" @key="_frame">
+            @if (_cover is not null)
+            {
+                <AuthImage PhotoId="@_cover.Id" Variant="display" Alt="" Class="story-photo ken" />
+            }
+            <div class="story-caption">
+                <p class="eyebrow">이번 달</p>
+                <h1>@($"사진 {_photos.Count}장")</h1>
+                <p>@($"좋아요는 모두 {_photos.Sum(photo => photo.LikeCount)}번.")</p>
+                <p>@($"첫 순간은 {_milestones.Count}가지를 남겼어요.")</p>
+                <p>@_growthLine</p>
+            </div>
+        </div>
+    }
+    else if (_frame == 2)
+    {
+        <div class="story-card" @key="_frame">
+            @if (_top is not null)
+            {
+                <AuthImage PhotoId="@_top.Id" Variant="display" Alt="@_top.Memo" Class="story-photo ken" />
+                <div class="story-caption">
+                    <p class="eyebrow">가장 많이 사랑받은 사진</p>
+                    <h1>@_top.Memo</h1>
+                    <p>좋아요 @_top.LikeCount</p>
+                </div>
+            }
+            else
+            {
+                <h1>아직 이번 달 사진이 없어요</h1>
+            }
+        </div>
+    }
+    else if (_frame == 3)
+    {
+        <div class="story-card montage" @key="_frame">
+            @foreach (var photo in _photos.Take(4))
+            {
+                <AuthImage PhotoId="@photo.Id" Variant="thumb" Alt="" />
+            }
+            <div class="story-caption"><p class="eyebrow">한 장의 흐름</p><h1>이렇게 지나갔어요</h1></div>
+        </div>
+    }
+    else
+    {
+        <div class="story-card title-card" @key="_frame">
+            @if (_cover is not null)
+            {
+                <AuthImage PhotoId="@_cover.Id" Variant="display" Alt="" Class="story-photo ken" />
+            }
+            <div class="story-caption">
+                <p class="eyebrow">다음 달에도</p>
+                <h1>@($"우리 {Settings.ChildName}의 하루를 모아 둘게요")</h1>
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    private const int Frames = 5;
+    private DateOnly _month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private readonly List<PhotoDto> _photos = [];
+    private readonly List<MilestoneDto> _milestones = [];
+    private readonly List<GrowthEntry> _growth = [];
+    private PhotoDto? _top;
+    private PhotoDto? _cover;
+    private string _growthLine = "이번 달 성장 기록은 없어요.";
+    private int _frame;
+    private double _sx;
+    private CancellationTokenSource _cts = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var start = _month.ToString("yyyy-MM-01");
+        var end = _month.AddMonths(1).ToString("yyyy-MM-dd");
+        try
+        {
+            var page = await Api.ListAsync(null, null, 60, "desc", "uploaded");
+            _photos.AddRange(page.Items.Where(photo => photo.TakenDate.StartsWith(_month.ToString("yyyy-MM"))));
+            _top = _photos.OrderByDescending(photo => photo.LikeCount).ThenByDescending(photo => photo.TakenAt).FirstOrDefault();
+            _cover = _photos.FirstOrDefault();
+            var marks = await Api.GetMilestonesAsync(start, end);
+            _milestones.AddRange(marks.Items);
+            var growth = await Api.GetGrowthAsync();
+            _growth.AddRange(growth.Items);
+            _growthLine = DescribeGrowth();
+        }
+        catch (ApiException) { }
+        _ = Auto(_cts.Token);
+    }
+
+    private async Task Auto(CancellationToken token)
+    {
+        try
+        {
+            while (!token.IsCancellationRequested && _frame < Frames - 1)
+            {
+                await Task.Delay(3200, token);
+                _frame++;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private string DescribeGrowth()
+    {
+        var prefix = _month.ToString("yyyy-MM");
+        var latest = _growth.Where(item => item.MeasuredOn.StartsWith(prefix)).OrderBy(item => item.MeasuredOn).LastOrDefault();
+        if (latest is null) return "이번 달 성장 기록은 없어요.";
+        var previous = _growth.Where(item => string.CompareOrdinal(item.MeasuredOn, latest.MeasuredOn) < 0)
+            .OrderByDescending(item => item.MeasuredOn).FirstOrDefault();
+        if (previous is null) return "첫 성장 기록을 남겼어요.";
+        var bits = new List<string>();
+        if (latest.HeightCm is not null && previous.HeightCm is not null)
+            bits.Add($"키 {latest.HeightCm.Value - previous.HeightCm.Value:0.#}cm");
+        if (latest.WeightKg is not null && previous.WeightKg is not null)
+            bits.Add($"몸무게 {latest.WeightKg.Value - previous.WeightKg.Value:0.#}kg");
+        if (latest.HeadCm is not null && previous.HeadCm is not null)
+            bits.Add($"머리둘레 {latest.HeadCm.Value - previous.HeadCm.Value:0.#}cm");
+        return bits.Count == 0 ? "이번 달 성장을 적었어요." : $"이전보다 {string.Join(", ", bits)} 자랐어요.";
+    }
+
+    private void Advance()
+    {
+        if (_frame < Frames - 1) _frame++;
+        else Nav.NavigateTo("/");
+    }
+
+    private void Close() => Nav.NavigateTo("/");
+    private void TouchStart(TouchEventArgs e) { if (e.Touches.Length > 0) _sx = e.Touches[0].ClientX; }
+    private void TouchEnd(TouchEventArgs e)
+    {
+        if (e.ChangedTouches.Length == 0) return;
+        var dx = e.ChangedTouches[0].ClientX - _sx;
+        if (dx < -30) Advance();
+        else if (dx > 30 && _frame > 0) _frame--;
+    }
+
+    public void Dispose() => _cts.Cancel();
+}
