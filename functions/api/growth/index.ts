@@ -1,3 +1,4 @@
+import { requireAdmin } from "../../_lib/access";
 import { api, clip, json, parseTakenDate } from "../../_lib/http";
 
 export const onRequestGet = api(async ({ env }) => {
@@ -29,6 +30,8 @@ export const onRequestGet = api(async ({ env }) => {
 });
 
 export const onRequestPost = api(async ({ request, env }) => {
+  const denied = await requireAdmin(env, request);
+  if (denied) return denied;
   let body: { measuredOn?: string; heightCm?: number | null; weightKg?: number | null; headCm?: number | null; memo?: string } = {};
   try {
     body = await request.json();

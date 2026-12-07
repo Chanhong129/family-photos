@@ -52,6 +52,11 @@ try
         settings.SetUnlocked(ok);
         if (!ok) await js.InvokeVoidAsync("babyAlbum.forgetCode");
     }
+    if (settings.Unlocked)
+    {
+        try { await session.TouchDeviceAsync(); }
+        catch (Exception) { }
+    }
 }
 catch (Exception)
 {

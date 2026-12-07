@@ -57,7 +57,14 @@
     {
         <p class="note">@_pruneNote</p>
     }
-    <button type="button" class="btn" @onclick="Prune" disabled="@_pruning">오래된 표시용 사진 정리</button>
+    @if (Prefs.IsAdmin)
+    {
+        <button type="button" class="btn" @onclick="Prune" disabled="@_pruning">오래된 표시용 사진 정리</button>
+    }
+    else
+    {
+        <p class="hint">용량 정리는 관리자만 할 수 있어요.</p>
+    }
 
     <h2>가족 암호</h2>
     @if (!Prefs.AccessCodeRequired)
@@ -75,6 +82,45 @@
         <a class="btn" href="/login">암호 입력</a>
     }
 
+    <h2>관리자 모드</h2>
+    @if (!Prefs.AdminEnabled)
+    {
+        <p class="note">서버에 관리자 암호가 아직 없어요. GitHub 시크릿 ADMIN_ACCESS_CODE 를 넣고 다시 배포하면 이 기기에서 켤 수 있어요.</p>
+    }
+    else if (Prefs.IsAdmin)
+    {
+        <p class="hint">이 기기는 관리자예요. 다른 사람의 사진과 기록도 고칠 수 있어요.</p>
+        <button type="button" class="btn" @onclick="LeaveAdmin" disabled="@_adminBusy">관리자 모드 나가기</button>
+        @if (_devices is not null)
+        {
+            <ul class="timeline plain">
+                @foreach (var device in _devices)
+                {
+                    <li>
+                        <div>
+                            <strong>@(string.IsNullOrWhiteSpace(device.Nickname) ? "이름 없는 기기" : device.Nickname)</strong>
+                            <p class="muted">@(device.Self ? "이 기기" : device.Id[..8]) @(device.IsAdmin ? "· 관리자" : "") @(device.Revoked ? "· 차단됨" : "")</p>
+                        </div>
+                        @if (!device.Self)
+                        {
+                            <button type="button" class="text-btn" @onclick="() => Revoke(device)">@(device.Revoked ? "풀어 주기" : "차단")</button>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    }
+    else
+    {
+        <p class="hint">관리자 암호를 입력하면 이 기기가 관리자가 됩니다. 다른 로그인 계정은 없어요.</p>
+        <input type="password" @bind="_adminCode" @bind:event="oninput" maxlength="64" placeholder="관리자 암호" autocomplete="off" />
+        <button type="button" class="btn" @onclick="ClaimAdmin" disabled="@(_adminBusy || _adminCode.Trim().Length < 4)">관리자 되기</button>
+    }
+    @if (_adminError is not null)
+    {
+        <p class="error">@_adminError</p>
+    }
+
     <h2>Google 로그인</h2>
     <p class="hint">@(FeatureFlags.GoogleLoginEnabled ? "켜져 있지만 아직 OAuth는 연결되지 않았어요." : "꺼져 있어요. 준비되면 FeatureFlags.GoogleLoginEnabled 를 바꿉니다.")</p>
 </section>
@@ -90,6 +136,10 @@
     private string? _storageError;
     private string? _pruneNote;
     private bool _pruning;
+    private string _adminCode = "";
+    private bool _adminBusy;
+    private string? _adminError;
+    private List<DeviceInfo>? _devices;
 
     protected override async Task OnInitializedAsync()
     {
@@ -97,6 +147,7 @@
         _child = Prefs.ChildName;
         _birth = Prefs.BirthDate.ToString("yyyy-MM-dd");
         await Reload();
+        await LoadDevices();
     }
 
     private async Task Reload()
@@ -122,10 +173,63 @@
         catch (ApiException ex) { _storageError = ex.Message; }
     }
 
+    private async Task LoadDevices()
+    {
+        if (!Prefs.IsAdmin)
+        {
+            _devices = null;
+            return;
+        }
+        try
+        {
+            var page = await Api.ListDevicesAsync();
+            _devices = page.Items;
+            _adminError = null;
+        }
+        catch (ApiException ex) { _adminError = ex.Message; }
+    }
+
+    private async Task ClaimAdmin()
+    {
+        _adminBusy = true;
+        _adminError = null;
+        try
+        {
+            await Api.ClaimAdminAsync(_adminCode);
+            _adminCode = "";
+            await LoadDevices();
+        }
+        catch (ApiException ex) { _adminError = ex.Message; }
+        finally { _adminBusy = false; }
+    }
+
+    private async Task LeaveAdmin()
+    {
+        _adminBusy = true;
+        try
+        {
+            await Api.LeaveAdminAsync();
+            _devices = null;
+        }
+        catch (ApiException ex) { _adminError = ex.Message; }
+        finally { _adminBusy = false; }
+    }
+
+    private async Task Revoke(DeviceInfo device)
+    {
+        try
+        {
+            await Api.UpdateDeviceAsync(device.Id, false, !device.Revoked);
+            await LoadDevices();
+        }
+        catch (ApiException ex) { _adminError = ex.Message; }
+    }
+
     private async Task SaveName()
     {
         Prefs.RememberName(_name);
         await JS.InvokeVoidAsync("babyAlbum.saveName", Prefs.UploaderName);
+        try { await Api.TouchDeviceAsync(); } catch (ApiException) { }
     }
 
     private async Task Theme(string theme)

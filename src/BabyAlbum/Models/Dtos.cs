@@ -7,6 +7,7 @@ public sealed class AppConfig
     public long StorageLimitBytes { get; set; }
     public string BirthDate { get; set; } = "2026-08-14";
     public string AppName { get; set; } = "이솔 사진첩";
+    public bool AdminEnabled { get; set; }
 }
 
 public sealed class PhotoDto
@@ -28,6 +29,7 @@ public sealed class PhotoDto
     public bool HasDisplay { get; set; }
     public bool HasThumb { get; set; }
     public string? BatchId { get; set; }
+    public string? DeviceId { get; set; }
 }
 
 public sealed class PhotoPage
@@ -56,6 +58,32 @@ public sealed class CommentDto
     public string AuthorName { get; set; } = "";
     public string Body { get; set; } = "";
     public string CreatedAt { get; set; } = "";
+    public string? DeviceId { get; set; }
+}
+
+public sealed class DeviceMe
+{
+    public string? DeviceId { get; set; }
+    public string? Nickname { get; set; }
+    public bool IsAdmin { get; set; }
+    public bool Revoked { get; set; }
+    public bool AdminEnabled { get; set; }
+}
+
+public sealed class DeviceInfo
+{
+    public string Id { get; set; } = "";
+    public string? Nickname { get; set; }
+    public bool IsAdmin { get; set; }
+    public bool Revoked { get; set; }
+    public string CreatedAt { get; set; } = "";
+    public string LastSeenAt { get; set; } = "";
+    public bool Self { get; set; }
+}
+
+public sealed class DeviceList
+{
+    public List<DeviceInfo> Items { get; set; } = [];
 }
 
 public sealed class CommentPage

@@ -1,3 +1,4 @@
+import { deviceId, requireWritable, touchDevice } from "../../_lib/access";
 import { api, clip, decodeCursor, isId, json, parseTakenAt, parseTakenDate } from "../../_lib/http";
 import { listPhotos } from "../../_lib/photos";
 import { cleanupStalePending } from "../../_lib/prune";
@@ -76,14 +77,18 @@ export const onRequestPost = api(async ({ request, env }) => {
     }
   }
 
+  const denied = await requireWritable(env, request);
+  if (denied) return denied;
+  const owner = deviceId(request);
+  await touchDevice(env, owner!, uploaderName);
   await cleanupStalePending(env);
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   await env.DB.prepare(
     `INSERT INTO photos (
        id, media_kind, status, uploader_name, uploaded_at, taken_at, taken_date, memo,
-       width, height, display_content_type, thumb_content_type, original_content_type, batch_id
-     ) VALUES (?, 'photo', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       width, height, display_content_type, thumb_content_type, original_content_type, batch_id, device_id
+     ) VALUES (?, 'photo', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id,
@@ -98,6 +103,7 @@ export const onRequestPost = api(async ({ request, env }) => {
       thumbType,
       originalType,
       batchId,
+      owner,
     )
     .run();
 

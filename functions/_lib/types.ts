@@ -7,6 +7,7 @@ export interface Env {
   GOOGLE_LOGIN_ENABLED?: string;
   BIRTH_DATE?: string;
   APP_NAME?: string;
+  ADMIN_ACCESS_CODE?: string;
   /** 로컬 시드 전용. 배포 환경에는 넣지 않습니다. */
   ALLOW_DEV_SEED?: string;
 }
@@ -33,6 +34,7 @@ export interface PhotoRow {
   original_content_type: string | null;
   display_pruned_at: string | null;
   batch_id?: string | null;
+  device_id?: string | null;
   like_count?: number;
   comment_count?: number;
   liked_by_me?: number;

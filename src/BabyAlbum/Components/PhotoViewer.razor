@@ -22,16 +22,20 @@
                 <p class="note">큰 사진은 용량 정리로 지워졌어요. @(photo.HasOriginal ? "원본으로 보여 드려요." : "썸네일만 남았어요.")</p>
             }
             <p class="viewer-date">@Formatting.DayHeading(photo.TakenDate)</p>
-            @if (_editing)
+            @if (Settings.CanEdit(photo.DeviceId) && _editing)
             {
                 <form class="comment-form" @onsubmit="SaveMemo" @onsubmit:preventDefault>
                     <input @bind="_memo" maxlength="140" aria-label="메모" />
                     <button class="btn small" type="submit">저장</button>
                 </form>
             }
-            else
+            else if (Settings.CanEdit(photo.DeviceId))
             {
                 <button type="button" class="text-btn" @onclick="StartMemo">@(string.IsNullOrWhiteSpace(photo.Memo) ? "메모 남기기" : photo.Memo)</button>
+            }
+            else if (!string.IsNullOrWhiteSpace(photo.Memo))
+            {
+                <p>@photo.Memo</p>
             }
             <p class="muted">@photo.UploaderName · @Formatting.Time(photo.UploadedAt)</p>
             @if (_error is not null)
@@ -52,7 +56,10 @@
                     <button type="button" @onclick="() => Viewer.Step(-1)" aria-label="이전 사진"><Icon Name="chevron-left" /></button>
                     <button type="button" @onclick="() => Viewer.Step(1)" aria-label="다음 사진"><Icon Name="chevron-right" /></button>
                 }
-                <button type="button" class="push danger" @onclick="AskDelete" aria-label="이 사진 지우기"><Icon Name="trash" /></button>
+                @if (Settings.CanEdit(photo.DeviceId))
+                {
+                    <button type="button" class="push danger" @onclick="AskDelete" aria-label="이 사진 지우기"><Icon Name="trash" /></button>
+                }
             </div>
             <CommentPanel PhotoId="@photo.Id" Open="_comments" CountChanged="OnCount" />
             @if (_confirm)

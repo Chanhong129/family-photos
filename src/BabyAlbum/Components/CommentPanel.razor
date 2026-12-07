@@ -19,7 +19,24 @@
                     <strong>@comment.AuthorName</strong>
                     <span class="muted">@Formatting.Time(comment.CreatedAt)</span>
                 </div>
-                <p>@comment.Body</p>
+                @if (_editing == comment.Id)
+                {
+                    <form class="comment-form" @onsubmit="() => Save(comment)" @onsubmit:preventDefault>
+                        <input @bind="_edit" maxlength="500" aria-label="댓글 고치기" />
+                        <button class="btn small" type="submit">저장</button>
+                    </form>
+                }
+                else
+                {
+                    <p>@comment.Body</p>
+                }
+                @if (Settings.CanEdit(comment.DeviceId))
+                {
+                    <div class="row">
+                        <button type="button" class="text-btn" @onclick="() => BeginEdit(comment)">고치기</button>
+                        <button type="button" class="text-btn" @onclick="() => Remove(comment)">지우기</button>
+                    </div>
+                }
             </div>
         }
         @if (string.IsNullOrWhiteSpace(Settings.UploaderName))
@@ -46,6 +63,8 @@
     private bool _loading;
     private bool _busy;
     private string _body = "";
+    private string _edit = "";
+    private string? _editing;
     private string? _error;
 
     protected override async Task OnParametersSetAsync()
@@ -92,5 +111,35 @@
         {
             _busy = false;
         }
+    }
+
+    private void BeginEdit(CommentDto comment)
+    {
+        _editing = comment.Id;
+        _edit = comment.Body;
+    }
+
+    private async Task Save(CommentDto comment)
+    {
+        var text = _edit.Trim();
+        if (text.Length == 0) return;
+        try
+        {
+            await Api.UpdateCommentAsync(PhotoId, comment.Id, text);
+            comment.Body = text;
+            _editing = null;
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private async Task Remove(CommentDto comment)
+    {
+        try
+        {
+            await Api.DeleteCommentAsync(PhotoId, comment.Id);
+            _items.Remove(comment);
+            await CountChanged.InvokeAsync(_items.Count);
+        }
+        catch (ApiException ex) { _error = ex.Message; }
     }
 }

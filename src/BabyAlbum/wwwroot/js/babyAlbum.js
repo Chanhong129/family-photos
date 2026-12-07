@@ -1,10 +1,16 @@
 window.babyAlbum = {
   readBoot() {
+    let device = localStorage.getItem("ba-device") || "";
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(device)) {
+      device = crypto.randomUUID();
+      localStorage.setItem("ba-device", device);
+    }
     return {
       theme: localStorage.getItem("ba-theme") || "system",
       name: localStorage.getItem("ba-name") || "",
       code: localStorage.getItem("ba-code") || "",
       introSeen: localStorage.getItem("ba-intro") === "1",
+      device,
     };
   },
   applyTheme(mode) {

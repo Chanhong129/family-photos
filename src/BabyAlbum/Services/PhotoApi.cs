@@ -86,6 +86,60 @@ public sealed class PhotoApi
         return await ReadAsync<CommentDto>(response);
     }
 
+    public async Task UpdateCommentAsync(string photoId, string commentId, string body)
+    {
+        var response = await _http.PatchAsJsonAsync($"api/photos/{photoId}/comments/{commentId}", new { body });
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "댓글을 고치지 못했어요.");
+    }
+
+    public async Task DeleteCommentAsync(string photoId, string commentId)
+    {
+        var response = await _http.DeleteAsync($"api/photos/{photoId}/comments/{commentId}");
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "댓글을 지우지 못했어요.");
+    }
+
+    public async Task<DeviceMe> TouchDeviceAsync()
+    {
+        var response = await _http.PostAsJsonAsync("api/devices/touch", new { nickname = _settings.UploaderName });
+        var me = await ReadAsync<DeviceMe>(response);
+        _settings.ApplyMe(me);
+        return me;
+    }
+
+    public async Task<DeviceMe> GetMeAsync()
+    {
+        var response = await _http.GetAsync("api/devices/me");
+        var me = await ReadAsync<DeviceMe>(response);
+        _settings.ApplyMe(me);
+        return me;
+    }
+
+    public async Task ClaimAdminAsync(string code)
+    {
+        var response = await _http.PostAsJsonAsync("api/admin/claim", new { code });
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "관리자가 되지 못했어요.");
+        _settings.ApplyMe(new DeviceMe { IsAdmin = true, AdminEnabled = true });
+    }
+
+    public async Task LeaveAdminAsync()
+    {
+        var response = await _http.PostAsync("api/admin/leave", new StringContent(""));
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "관리자 모드를 끄지 못했어요.");
+        _settings.ApplyMe(new DeviceMe { IsAdmin = false, AdminEnabled = _settings.AdminEnabled });
+    }
+
+    public async Task<DeviceList> ListDevicesAsync()
+    {
+        var response = await _http.GetAsync("api/admin/devices");
+        return await ReadAsync<DeviceList>(response);
+    }
+
+    public async Task UpdateDeviceAsync(string id, bool? isAdmin, bool? revoked)
+    {
+        var response = await _http.PatchAsJsonAsync($"api/admin/devices/{id}", new { isAdmin, revoked });
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "기기를 바꾸지 못했어요.");
+    }
+
     public async Task<StorageInfo> GetStorageAsync()
     {
         var response = await _http.GetAsync("api/storage");

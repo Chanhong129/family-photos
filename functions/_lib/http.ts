@@ -50,7 +50,7 @@ export function withCors(request: Request, response: Response): Response {
   const headers = new Headers(response.headers);
   headers.set("Access-Control-Allow-Origin", origin);
   headers.set("Vary", "Origin");
-  headers.set("Access-Control-Allow-Headers", "Content-Type, X-Family-Code");
+  headers.set("Access-Control-Allow-Headers", "Content-Type, X-Family-Code, X-Device-Id");
   headers.set("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS");
   return new Response(response.body, {
     status: response.status,

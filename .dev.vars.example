@@ -2,4 +2,5 @@
 # 배포용 암호는 GitHub secret FAMILY_ACCESS_CODE 또는 Pages 시크릿으로 넣습니다.
 
 FAMILY_ACCESS_CODE=demo-family
+ADMIN_ACCESS_CODE=demo-admin
 ALLOW_DEV_SEED=true

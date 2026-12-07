@@ -9,6 +9,7 @@ public sealed class BootInfo
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("code")] public string Code { get; set; } = "";
     [JsonPropertyName("introSeen")] public bool IntroSeen { get; set; }
+    [JsonPropertyName("device")] public string Device { get; set; } = "";
 }
 
 public sealed class LocalSettings
@@ -23,6 +24,9 @@ public sealed class LocalSettings
     public DateOnly BirthDate { get; private set; } = new(2026, 8, 14);
     public string ChildName { get; private set; } = "딸";
     public string AppName { get; private set; } = "이솔 사진첩";
+    public string DeviceId { get; private set; } = "";
+    public bool IsAdmin { get; private set; }
+    public bool AdminEnabled { get; private set; }
     public string ApiBase { get; set; } = "/";
     public string? ConfigError { get; private set; }
 
@@ -34,6 +38,17 @@ public sealed class LocalSettings
         UploaderName = boot.Name?.Trim() ?? "";
         AccessCode = boot.Code?.Trim() ?? "";
         IntroSeen = boot.IntroSeen;
+        DeviceId = boot.Device?.Trim().ToLowerInvariant() ?? "";
+    }
+
+    public bool CanEdit(string? ownerDeviceId) =>
+        IsAdmin || (!string.IsNullOrEmpty(ownerDeviceId) && string.Equals(ownerDeviceId, DeviceId, StringComparison.OrdinalIgnoreCase));
+
+    public void ApplyMe(DeviceMe me)
+    {
+        IsAdmin = me.IsAdmin;
+        AdminEnabled = me.AdminEnabled;
+        Changed?.Invoke();
     }
 
     public void ApplyConfig(AppConfig config)
@@ -42,6 +57,7 @@ public sealed class LocalSettings
         if (config.StorageLimitBytes > 0) StorageLimitBytes = config.StorageLimitBytes;
         if (DateOnly.TryParse(config.BirthDate, out var birth)) BirthDate = birth;
         if (!string.IsNullOrWhiteSpace(config.AppName)) AppName = config.AppName;
+        AdminEnabled = config.AdminEnabled;
         if (!AccessCodeRequired) Unlocked = true;
         ConfigError = null;
     }
