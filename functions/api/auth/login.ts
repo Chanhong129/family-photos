@@ -21,7 +21,10 @@ export const onRequestPost = api(async ({ request, env }) => {
   const locked = await codeLock(env, device);
   if (locked) return json({ error: locked }, 429);
   const role = codeRole(env, String(body.code ?? ""));
-  if (!role) return json({ error: await codeFailed(env, device) }, 401);
+  if (!role) {
+    const error = await codeFailed(env, device);
+    return json({ error }, error.includes("잠겼") ? 429 : 401);
+  }
   const name = memberName(body.name);
   if (!name) return json({ error: "이름을 적어 주세요." }, 400);
   await codeSucceeded(env, device);

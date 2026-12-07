@@ -12,7 +12,10 @@ export const onRequestPost = api(async ({ request, env }) => {
   const locked = await codeLock(env, device);
   if (locked) return json({ error: locked }, 429);
   const role = codeRole(env, String(body.code ?? ""));
-  if (!role) return json({ error: await codeFailed(env, device) }, 401);
+  if (!role) {
+    const error = await codeFailed(env, device);
+    return json({ error }, error.includes("잠겼") ? 429 : 401);
+  }
   await codeSucceeded(env, device);
   const rows = await env.DB.prepare(`SELECT name FROM members ORDER BY name COLLATE NOCASE, name`).all<{ name: string }>();
   return json({
