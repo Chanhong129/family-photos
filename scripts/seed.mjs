@@ -15,7 +15,26 @@ function devCode() {
 }
 
 const code = devCode();
-const headers = { "X-Family-Code": code };
+const device = "11111111-1111-4111-8111-111111111111";
+const headers = { "X-Family-Code": code, "X-Device-Id": device };
+const tokens = new Map();
+async function sessionFor(name, admin = false) {
+  const key = `${admin ? "a" : "m"}:${name}`;
+  if (tokens.has(key)) return tokens.get(key);
+  const logged = await request("/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Device-Id": device },
+    body: JSON.stringify({
+      code: admin ? process.env.ADMIN_ACCESS_CODE || "demo-admin" : code,
+      name,
+    }),
+  });
+  tokens.set(key, logged.token);
+  return logged.token;
+}
+function asUser(token) {
+  return { "X-Session-Token": token, "X-Device-Id": device };
+}
 
 const photos = [
   ["2026-08-14", 9, "아빠", "태어난 날. 안녕, 우리 딸.", 0],
@@ -95,9 +114,10 @@ for (const [date, hour, who, memo, hue] of photos) {
   if (!batches.has(batchKey)) batches.set(batchKey, crypto.randomUUID());
   const display = encodePng(720, 960, paint(720, 960, hue));
   const thumb = encodePng(240, 320, paint(240, 320, hue));
+  const token = await sessionFor(who);
   const created = await request("/api/photos", {
     method: "POST",
-    headers: { ...headers, "Content-Type": "application/json" },
+    headers: { ...asUser(token), "Content-Type": "application/json" },
     body: JSON.stringify({
       uploaderName: who,
       memo,
@@ -113,59 +133,60 @@ for (const [date, hour, who, memo, hue] of photos) {
   });
   await request(`/api/photos/${created.id}/content?variant=display`, {
     method: "PUT",
-    headers: { ...headers, "Content-Type": "image/png" },
+    headers: { ...asUser(token), "Content-Type": "image/png" },
     body: display,
   });
   await request(`/api/photos/${created.id}/content?variant=thumb`, {
     method: "PUT",
-    headers: { ...headers, "Content-Type": "image/png" },
+    headers: { ...asUser(token), "Content-Type": "image/png" },
     body: thumb,
   });
   await request(`/api/photos/${created.id}/complete`, {
     method: "POST",
-    headers: { ...headers, "Content-Type": "application/json" },
+    headers: { ...asUser(token), "Content-Type": "application/json" },
     body: "{}",
   });
   console.log(date, who, memo);
 }
 
-const list = await request("/api/photos?limit=20", { headers });
+const list = await request("/api/photos?limit=20", { headers: asUser(await sessionFor("아빠")) });
 const birth = list.items.find((item) => item.memo?.includes("태어난"));
 if (birth) {
   await request(`/api/photos/${birth.id}/likes`, {
     method: "POST",
-    headers: { ...headers, "Content-Type": "application/json" },
-    body: JSON.stringify({ likerName: "엄마" }),
+    headers: { ...asUser(await sessionFor("엄마")), "Content-Type": "application/json" },
+    body: JSON.stringify({}),
   });
   await request(`/api/photos/${birth.id}/comments`, {
     method: "POST",
-    headers: { ...headers, "Content-Type": "application/json" },
-    body: JSON.stringify({ authorName: "할머니", body: "눈이 참 맑다." }),
+    headers: { ...asUser(await sessionFor("할머니")), "Content-Type": "application/json" },
+    body: JSON.stringify({ body: "눈이 참 맑다." }),
   });
   await request(`/api/photos/${birth.id}/comments`, {
     method: "POST",
-    headers: { ...headers, "Content-Type": "application/json" },
-    body: JSON.stringify({ authorName: "엄마", body: "고생했어. 우리 딸 안녕." }),
+    headers: { ...asUser(await sessionFor("엄마")), "Content-Type": "application/json" },
+    body: JSON.stringify({ body: "고생했어. 우리 딸 안녕." }),
   });
 }
+const admin = asUser(await sessionFor("아빠", true));
 await request("/api/growth", {
   method: "POST",
-  headers: { ...headers, "Content-Type": "application/json" },
+  headers: { ...admin, "Content-Type": "application/json" },
   body: JSON.stringify({ measuredOn: "2026-08-14", heightCm: 49.5, weightKg: 3.2, headCm: 34.0, memo: "태어난 날" }),
 });
 await request("/api/growth", {
   method: "POST",
-  headers: { ...headers, "Content-Type": "application/json" },
+  headers: { ...admin, "Content-Type": "application/json" },
   body: JSON.stringify({ measuredOn: "2026-12-01", heightCm: 62.0, weightKg: 6.4, headCm: 40.5, memo: "네 달" }),
 });
 await request("/api/milestones", {
   method: "POST",
-  headers: { ...headers, "Content-Type": "application/json" },
+  headers: { ...admin, "Content-Type": "application/json" },
   body: JSON.stringify({ title: "첫 뒤집기", happenedOn: "2026-12-06", memo: "거실에서" }),
 });
 await request("/api/family", {
   method: "PUT",
-  headers: { ...headers, "Content-Type": "application/json" },
+  headers: { ...admin, "Content-Type": "application/json" },
   body: JSON.stringify({ birthDate: "2026-08-14", childName: "딸" }),
 });
 console.log(`샘플 ${photos.length}장을 올렸습니다.`);

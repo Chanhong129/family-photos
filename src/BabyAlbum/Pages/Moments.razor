@@ -1,5 +1,6 @@
 @page "/moments"
 @inject PhotoApi Api
+@inject LocalSettings Settings
 
 <PageTitle>첫 순간들</PageTitle>
 
@@ -25,10 +26,15 @@
                     <p class="muted">@Formatting.DayHeading(item.HappenedOn)</p>
                     @if (!string.IsNullOrWhiteSpace(item.Memo)) { <p>@item.Memo</p> }
                 </div>
-                <button type="button" class="text-btn" @onclick="() => Remove(item)">지우기</button>
+                @if (Settings.IsAdmin)
+                {
+                    <button type="button" class="text-btn" @onclick="() => Remove(item)">지우기</button>
+                }
             </li>
         }
     </ul>
+    @if (Settings.IsAdmin)
+    {
     <h2>새 순간</h2>
     <label>이름</label>
     <input @bind="_title" maxlength="40" placeholder="뒤집기" />
@@ -37,6 +43,11 @@
     <label>메모</label>
     <input @bind="_memo" maxlength="200" />
     <button type="button" class="btn primary" @onclick="Save">남기기</button>
+    }
+    else
+    {
+        <p class="hint">첫 순간을 남기거나 지우는 일은 관리자만 할 수 있어요.</p>
+    }
 </section>
 
 @code {

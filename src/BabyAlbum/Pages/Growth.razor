@@ -26,10 +26,15 @@
                     <strong>@Formatting.DayHeading(entry.MeasuredOn)</strong>
                     <p>@Describe(entry)</p>
                 </div>
-                <button type="button" class="text-btn" @onclick="() => Edit(entry)">고치기</button>
+                @if (Settings.IsAdmin)
+                {
+                    <button type="button" class="text-btn" @onclick="() => Edit(entry)">고치기</button>
+                }
             </li>
         }
     </ul>
+    @if (Settings.IsAdmin)
+    {
     <h2>@(_editing is null ? "새로 적기" : "고치기")</h2>
     <label>날짜</label>
     <input type="date" value="@_date" @onchange="e => _date = e.Value?.ToString() ?? _date" />
@@ -45,6 +50,11 @@
     @if (_editing is not null)
     {
         <button type="button" class="btn danger" @onclick="Remove">지우기</button>
+    }
+    }
+    else
+    {
+        <p class="hint">성장 기록을 적거나 고치는 일은 관리자만 할 수 있어요.</p>
     }
 </section>
 

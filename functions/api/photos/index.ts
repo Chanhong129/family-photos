@@ -1,3 +1,4 @@
+import { requireActor } from "../../_lib/access";
 import { api, clip, decodeCursor, isId, json, parseTakenAt, parseTakenDate } from "../../_lib/http";
 import { listPhotos } from "../../_lib/photos";
 import { cleanupStalePending } from "../../_lib/prune";
@@ -31,8 +32,9 @@ export const onRequestGet = api(async ({ request, env }) => {
   const cursorRaw = url.searchParams.get("cursor");
   const cursor = cursorRaw ? decodeCursor(cursorRaw) : null;
   if (cursorRaw && (!cursor || !isId(cursor.b))) return json({ error: "다음 페이지를 열지 못했어요." }, 400);
-  const liker = clip(url.searchParams.get("liker") ?? "", 40);
-  const page = await listPhotos(env, { liker, date, order, sort, cursor, limit });
+  const who = await requireActor(env, request);
+  if (who instanceof Response) return who;
+  const page = await listPhotos(env, { liker: who.name, date, order, sort, cursor, limit });
   return json(page);
 });
 
@@ -54,8 +56,6 @@ export const onRequestPost = api(async ({ request, env }) => {
     return json({ error: "지원하지 않는 종류예요." }, 400);
   }
 
-  const uploaderName = clip(meta.uploaderName, 40);
-  if (!uploaderName) return json({ error: "이름을 먼저 정해 주세요." }, 400);
   const memo = clip(meta.memo, 140);
   const takenDate = parseTakenDate(meta.takenDate);
   if (!takenDate) return json({ error: "찍은 날짜가 필요해요." }, 400);
@@ -76,18 +76,20 @@ export const onRequestPost = api(async ({ request, env }) => {
     }
   }
 
+  const who = await requireActor(env, request);
+  if (who instanceof Response) return who;
   await cleanupStalePending(env);
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   await env.DB.prepare(
     `INSERT INTO photos (
        id, media_kind, status, uploader_name, uploaded_at, taken_at, taken_date, memo,
-       width, height, display_content_type, thumb_content_type, original_content_type, batch_id
-     ) VALUES (?, 'photo', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       width, height, display_content_type, thumb_content_type, original_content_type, batch_id, member_id
+     ) VALUES (?, 'photo', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id,
-      uploaderName,
+      who.name,
       now,
       takenAt,
       takenDate,
@@ -98,6 +100,7 @@ export const onRequestPost = api(async ({ request, env }) => {
       thumbType,
       originalType,
       batchId,
+      who.id,
     )
     .run();
 

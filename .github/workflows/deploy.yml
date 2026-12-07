@@ -81,6 +81,19 @@ jobs:
           printf '%s' "$FAMILY_ACCESS_CODE" | npx wrangler pages secret put FAMILY_ACCESS_CODE --project-name baby-album --env production
           printf '%s' "$FAMILY_ACCESS_CODE" | npx wrangler pages secret put FAMILY_ACCESS_CODE --project-name baby-album --env preview
 
+      - name: Save admin access code
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN_ACCESS_CODE: ${{ secrets.ADMIN_ACCESS_CODE }}
+        run: |
+          if [ -z "$ADMIN_ACCESS_CODE" ]; then
+            echo "GitHub secret ADMIN_ACCESS_CODE 가 비어 있습니다. 관리자 모드는 꺼진 채로 배포됩니다."
+            exit 0
+          fi
+          printf '%s' "$ADMIN_ACCESS_CODE" | npx wrangler pages secret put ADMIN_ACCESS_CODE --project-name baby-album --env production
+          printf '%s' "$ADMIN_ACCESS_CODE" | npx wrangler pages secret put ADMIN_ACCESS_CODE --project-name baby-album --env preview
+
       - name: Deploy Cloudflare Pages
         run: npx wrangler pages deploy .artifacts/publish/wwwroot --project-name baby-album --commit-dirty=true
         env:

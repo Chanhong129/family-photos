@@ -20,6 +20,7 @@ export function toPhoto(row: PhotoRow) {
     hasDisplay: Boolean(row.display_key),
     hasThumb: Boolean(row.thumb_key),
     batchId: row.batch_id ?? null,
+    memberId: row.member_id ?? null,
   };
 }
 
@@ -27,7 +28,7 @@ const columns = `
   p.id, p.media_kind, p.status, p.uploader_name, p.uploaded_at, p.taken_at, p.taken_date,
   p.memo, p.display_key, p.thumb_key, p.original_key, p.display_bytes, p.thumb_bytes,
   p.original_bytes, p.width, p.height, p.display_content_type, p.thumb_content_type,
-  p.original_content_type, p.display_pruned_at, p.batch_id,
+  p.original_content_type, p.display_pruned_at, p.batch_id, p.member_id,
   (SELECT COUNT(*) FROM likes l WHERE l.photo_id = p.id) AS like_count,
   (SELECT COUNT(*) FROM comments c WHERE c.photo_id = p.id) AS comment_count,
   CASE WHEN EXISTS (

@@ -1,10 +1,17 @@
 window.babyAlbum = {
   readBoot() {
+    let device = localStorage.getItem("ba-device") || "";
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(device)) {
+      device = crypto.randomUUID();
+      localStorage.setItem("ba-device", device);
+    }
     return {
       theme: localStorage.getItem("ba-theme") || "system",
       name: localStorage.getItem("ba-name") || "",
       code: localStorage.getItem("ba-code") || "",
       introSeen: localStorage.getItem("ba-intro") === "1",
+      device,
+      session: localStorage.getItem("ba-session") || "",
     };
   },
   applyTheme(mode) {
@@ -17,6 +24,8 @@ window.babyAlbum = {
     if (meta) meta.setAttribute("content", dark ? "#14110f" : "#f3ecdf");
   },
   saveName(name) { localStorage.setItem("ba-name", name || ""); },
+  saveSession(token) { localStorage.setItem("ba-session", token || ""); },
+  forgetSession() { localStorage.removeItem("ba-session"); },
   saveCode(code) { localStorage.setItem("ba-code", code || ""); },
   forgetCode() { localStorage.removeItem("ba-code"); },
   setIntroSeen() { localStorage.setItem("ba-intro", "1"); },

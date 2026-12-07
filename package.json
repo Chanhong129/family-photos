@@ -2,7 +2,7 @@
   "name": "baby-album",
   "private": true,
   "type": "module",
-  "description": "가족 아기 사진첩 — Blazor WASM + Cloudflare Pages",
+  "description": "이솔 사진첩 — Blazor WASM + Cloudflare Pages",
   "scripts": {
     "build": "dotnet publish src/BabyAlbum/BabyAlbum.csproj -c Release -o .artifacts/publish && find .artifacts/publish/wwwroot -type f \\( -name '*.br' -o -name '*.gz' \\) -delete",
     "dev": "npm run build && npm run migrate:local && wrangler pages dev .artifacts/publish/wwwroot --port 8788 --ip 127.0.0.1",

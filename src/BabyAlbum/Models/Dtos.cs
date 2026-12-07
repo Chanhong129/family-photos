@@ -6,7 +6,8 @@ public sealed class AppConfig
     public bool GoogleLoginEnabled { get; set; }
     public long StorageLimitBytes { get; set; }
     public string BirthDate { get; set; } = "2026-08-14";
-    public string AppName { get; set; } = "아기 사진첩";
+    public string AppName { get; set; } = "이솔 사진첩";
+    public bool AdminEnabled { get; set; }
 }
 
 public sealed class PhotoDto
@@ -28,6 +29,7 @@ public sealed class PhotoDto
     public bool HasDisplay { get; set; }
     public bool HasThumb { get; set; }
     public string? BatchId { get; set; }
+    public string? MemberId { get; set; }
 }
 
 public sealed class PhotoPage
@@ -56,6 +58,46 @@ public sealed class CommentDto
     public string AuthorName { get; set; } = "";
     public string Body { get; set; } = "";
     public string CreatedAt { get; set; } = "";
+    public string? MemberId { get; set; }
+}
+
+public sealed class MemberRef
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+}
+
+public sealed class LoginResult
+{
+    public string Token { get; set; } = "";
+    public MemberRef Member { get; set; } = new();
+    public bool Admin { get; set; }
+}
+
+public sealed class CodePreview
+{
+    public bool Admin { get; set; }
+    public List<string> Members { get; set; } = [];
+}
+
+public sealed class SessionState
+{
+    public MemberRef Member { get; set; } = new();
+    public bool Admin { get; set; }
+}
+
+public sealed class MemberInfo
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string LastSeenAt { get; set; } = "";
+    public int SessionCount { get; set; }
+    public bool Self { get; set; }
+}
+
+public sealed class MemberList
+{
+    public List<MemberInfo> Items { get; set; } = [];
 }
 
 public sealed class CommentPage

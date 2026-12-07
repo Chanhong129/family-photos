@@ -48,7 +48,7 @@
         <aside class="drawer" aria-label="메뉴">
             <p class="brand">@Settings.AppName</p>
             <p class="muted drawer-who">
-                @(string.IsNullOrWhiteSpace(Settings.UploaderName) ? "이 기기의 이름이 아직 없어요" : Settings.UploaderName)
+                @(string.IsNullOrWhiteSpace(Settings.UploaderName) ? "로그인" : Settings.UploaderName)
             </p>
             <nav>
                 <NavLink href="/" Match="NavLinkMatch.All" @onclick="CloseDrawer"><Icon Name="calendar" /> 앨범</NavLink>

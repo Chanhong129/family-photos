@@ -86,6 +86,86 @@ public sealed class PhotoApi
         return await ReadAsync<CommentDto>(response);
     }
 
+    public async Task UpdateCommentAsync(string photoId, string commentId, string body)
+    {
+        var response = await _http.PatchAsJsonAsync($"api/photos/{photoId}/comments/{commentId}", new { body });
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "댓글을 고치지 못했어요.");
+    }
+
+    public async Task DeleteCommentAsync(string photoId, string commentId)
+    {
+        var response = await _http.DeleteAsync($"api/photos/{photoId}/comments/{commentId}");
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "댓글을 지우지 못했어요.");
+    }
+
+    public async Task<CodePreview> PreviewCodeAsync(string code)
+    {
+        var response = await _http.PostAsJsonAsync("api/auth/preview", new { code });
+        return await ReadAsync<CodePreview>(response);
+    }
+
+    public async Task<LoginResult> LoginAsync(string code, string name, bool apply = true)
+    {
+        var response = await _http.PostAsJsonAsync("api/auth/login", new { code, name });
+        var result = await ReadAsync<LoginResult>(response);
+        if (!apply) return result;
+        _settings.RememberSession(result.Token);
+        _settings.ApplySession(new SessionState { Member = result.Member, Admin = result.Admin });
+        return result;
+    }
+
+    public async Task<SessionState> GetSessionAsync()
+    {
+        var response = await _http.GetAsync("api/auth/session");
+        var state = await ReadAsync<SessionState>(response);
+        _settings.ApplySession(state);
+        return state;
+    }
+
+    public async Task LogoutAsync()
+    {
+        try
+        {
+            var response = await _http.PostAsync("api/auth/logout", new StringContent(""));
+            if (!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.Unauthorized)
+                throw new ApiException(await ErrorMessage(response) ?? "로그아웃하지 못했어요.");
+        }
+        finally
+        {
+            _settings.ClearSession();
+        }
+    }
+
+    public async Task<MemberList> ListMembersAsync()
+    {
+        var response = await _http.GetAsync("api/admin/members");
+        return await ReadAsync<MemberList>(response);
+    }
+
+    public async Task RenameMemberAsync(string id, string name)
+    {
+        var response = await _http.PatchAsJsonAsync($"api/admin/members/{id}", new { name });
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "이름을 바꾸지 못했어요.");
+    }
+
+    public async Task MergeMemberAsync(string id, string intoId)
+    {
+        var response = await _http.PatchAsJsonAsync($"api/admin/members/{id}", new { mergeInto = intoId });
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "구성원을 합치지 못했어요.");
+    }
+
+    public async Task DeleteMemberAsync(string id)
+    {
+        var response = await _http.DeleteAsync($"api/admin/members/{id}");
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "구성원을 지우지 못했어요.");
+    }
+
+    public async Task RevokeSessionsAsync(string id)
+    {
+        var response = await _http.DeleteAsync($"api/admin/members/{id}/sessions");
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "세션을 끊지 못했어요.");
+    }
+
     public async Task<StorageInfo> GetStorageAsync()
     {
         var response = await _http.GetAsync("api/storage");

@@ -1,6 +1,9 @@
+import { requireAdmin } from "../../_lib/access";
 import { api, clip, isId, json, one, parseTakenDate } from "../../_lib/http";
 
 export const onRequestPatch = api(async ({ params, request, env }) => {
+  const denied = await requireAdmin(env, request);
+  if (denied instanceof Response) return denied;
   const id = one(params.id);
   if (!isId(id)) return json({ error: "기록을 찾지 못했어요." }, 404);
   const existing = await env.DB.prepare(`SELECT id FROM milestones WHERE id = ?`).bind(id).first();
@@ -24,7 +27,9 @@ export const onRequestPatch = api(async ({ params, request, env }) => {
   return json({ ok: true });
 });
 
-export const onRequestDelete = api(async ({ params, env }) => {
+export const onRequestDelete = api(async ({ params, request, env }) => {
+  const denied = await requireAdmin(env, request);
+  if (denied instanceof Response) return denied;
   const id = one(params.id);
   if (!isId(id)) return json({ error: "기록을 찾지 못했어요." }, 404);
   await env.DB.prepare(`DELETE FROM milestones WHERE id = ?`).bind(id).run();

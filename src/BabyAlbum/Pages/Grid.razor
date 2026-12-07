@@ -11,7 +11,7 @@
     {
         <p class="error">@_error</p>
     }
-    @if (!_loading && _items.Count == 0 && _error is null)
+    @if (!_loading && _posts.Count == 0 && _error is null)
     {
         <div class="empty">
             <h1>아직 사진이 없어요</h1>
@@ -19,12 +19,16 @@
         </div>
     }
     <div class="grid">
-        @for (var i = 0; i < _items.Count; i++)
+        @foreach (var post in _posts)
         {
-            var index = i;
-            var photo = _items[i];
-            <button type="button" @onclick="() => Viewer.Open(_items, index)" aria-label="@Formatting.DayHeading(photo.TakenDate)">
-                <AuthImage PhotoId="@photo.Id" Variant="thumb" Alt="" />
+            var current = post;
+            var cover = Cover(current);
+            <button type="button" @onclick="() => Open(current)" aria-label="@Aria(current, cover)">
+                <AuthImage PhotoId="@cover.Id" Variant="thumb" Alt="" />
+                @if (current.Items.Count > 1)
+                {
+                    <span class="stack-count"><Icon Name="layers" />@current.Items.Count</span>
+                }
             </button>
         }
     </div>
@@ -37,6 +41,7 @@
 
 @code {
     private readonly List<PhotoDto> _items = [];
+    private readonly List<Post> _posts = [];
     private ElementReference _sentinel;
     private DotNetObjectReference<Grid>? _self;
     private string? _cursor;
@@ -64,10 +69,11 @@
         _loading = true;
         try
         {
-            var page = await Api.ListAsync(null, _cursor, 30);
+            var page = await Api.ListAsync(null, _cursor, 40, "desc", "uploaded");
             _items.AddRange(page.Items);
             _cursor = page.NextCursor;
             _hasMore = page.NextCursor is not null;
+            Rebuild();
             _error = null;
         }
         catch (ApiException ex)
@@ -81,10 +87,36 @@
         }
     }
 
+    private void Rebuild()
+    {
+        var times = _items.Select(item => DateTimeOffset.TryParse(item.UploadedAt, out var t) ? t : DateTimeOffset.UnixEpoch).ToList();
+        var groups = FeedBatches.Group(_items.Select(item => item.BatchId).ToList(), _items.Select(item => item.UploaderName).ToList(), times);
+        _posts.Clear();
+        foreach (var group in groups)
+        {
+            var photos = group.Select(index => _items[index]).OrderBy(photo => photo.UploadedAt).ToList();
+            var key = photos[0].BatchId ?? photos[0].Id;
+            _posts.Add(new Post(key, photos));
+        }
+    }
+
+    private static PhotoDto Cover(Post post) => post.Items[0];
+
+    private void Open(Post post) => Viewer.Open(post.Items, 0);
+
+    private static string Aria(Post post, PhotoDto cover)
+    {
+        var text = $"{cover.UploaderName}, {Formatting.DayHeading(cover.TakenDate)}";
+        if (post.Items.Count > 1) text += $", {post.Items.Count}장";
+        return text;
+    }
+
     public async ValueTask DisposeAsync()
     {
         try { await JS.InvokeVoidAsync("babyAlbum.unobserve", _sentinel); }
         catch (JSDisconnectedException) { }
         _self?.Dispose();
     }
+
+    private sealed record Post(string Key, List<PhotoDto> Items);
 }
