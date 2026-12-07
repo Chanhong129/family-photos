@@ -25,7 +25,7 @@ public sealed class UploadHub : IAsyncDisposable
 
     public async Task ResumeIfNeededAsync()
     {
-        if (string.IsNullOrWhiteSpace(_settings.AccessCode) || string.IsNullOrWhiteSpace(_settings.UploaderName)) return;
+        if (string.IsNullOrWhiteSpace(_settings.SessionToken) || string.IsNullOrWhiteSpace(_settings.UploaderName)) return;
         var pending = await RestoreAsync();
         if (pending.Count == 0 || Running) return;
         await RunAsync(pending, includeOriginal: false, batchId: Guid.NewGuid().ToString());
@@ -38,9 +38,9 @@ public sealed class UploadHub : IAsyncDisposable
         return rows.Select(row => row.Id).Where(id => !string.IsNullOrEmpty(id)).ToList()!;
     }
 
-    public async Task RunAsync(IReadOnlyList<string> ids, bool includeOriginal, string batchId)
+    public async Task<UploadRun> RunAsync(IReadOnlyList<string> ids, bool includeOriginal, string batchId)
     {
-        if (ids.Count == 0) return;
+        if (ids.Count == 0) return new UploadRun(0, null);
         await _gate.WaitAsync();
         Running = true;
         Total = ids.Count;
@@ -50,22 +50,42 @@ public sealed class UploadHub : IAsyncDisposable
         Notify();
         try
         {
+            if (string.IsNullOrWhiteSpace(_settings.SessionToken))
+            {
+                Message = "로그인이 풀렸어요. 암호와 이름으로 다시 들어가 주세요.";
+                return new UploadRun(0, Message);
+            }
+            if (string.IsNullOrWhiteSpace(_settings.UploaderName))
+            {
+                Message = "이름을 알 수 없어서 올리지 못했어요.";
+                return new UploadRun(0, Message);
+            }
             var mod = await Module();
             _self ??= DotNetObjectReference.Create(this);
+            var succeeded = 0;
             foreach (var id in ids)
             {
                 var result = await mod.InvokeAsync<JsUploadResult>(
-                    "uploadOne", id, _settings.ApiBase, _settings.AccessCode, _settings.UploaderName, includeOriginal, batchId, _self);
-                Completed++;
-                Percent = result.Ok ? 100 : Percent;
-                Message = result.Ok ? $"{Completed}/{Total}장" : result.Error;
+                    "uploadOne", id, _settings.ApiBase, _settings.AccessCode, _settings.UploaderName,
+                    includeOriginal, batchId, _settings.SessionToken, _settings.DeviceId, _self);
+                if (!result.Ok)
+                {
+                    Message = string.IsNullOrWhiteSpace(result.Error) ? "사진을 올리지 못했어요." : result.Error;
+                    return new UploadRun(succeeded, Message);
+                }
+                succeeded++;
+                Completed = succeeded;
+                Percent = 100;
+                Message = $"{Completed}/{Total}장";
                 Notify();
             }
-            Message = Completed == Total ? "다 올렸어요" : Message;
+            Message = "다 올렸어요";
+            return new UploadRun(succeeded, null);
         }
         catch (Exception ex)
         {
             Message = ex.Message;
+            return new UploadRun(Completed, ex.Message);
         }
         finally
         {
@@ -105,3 +125,5 @@ public sealed class UploadHub : IAsyncDisposable
         public string? Error { get; set; }
     }
 }
+
+public sealed record UploadRun(int Succeeded, string? Error);

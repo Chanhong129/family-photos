@@ -3,6 +3,7 @@
 @inject LocalSettings Settings
 @inject NavigationManager Nav
 @inject IJSRuntime JS
+@inject BrowseState Browse
 
 <PageTitle>달력</PageTitle>
 
@@ -131,6 +132,12 @@
             nextYear = y;
             nextMonth = m;
         }
+        else if (Browse.HasMonth)
+        {
+            nextYear = Browse.Year;
+            nextMonth = Browse.Month;
+        }
+        Browse.RememberMonth(nextYear, nextMonth);
         if (_cells.Length > 0 && nextYear == _year && nextMonth == _month) return;
         _year = nextYear;
         _month = nextMonth;
