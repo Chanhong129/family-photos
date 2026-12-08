@@ -65,6 +65,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        await JS.InvokeVoidAsync("babyAlbum.trackScroll");
         if (_scroll is int y)
         {
             _scroll = null;
@@ -144,7 +145,7 @@
     {
         try
         {
-            Browse.GridScroll = (int)Math.Round(await JS.InvokeAsync<double>("babyAlbum.readScroll"));
+            Browse.GridScroll = (int)Math.Round(await JS.InvokeAsync<double>("babyAlbum.storedScroll", "grid"));
             RememberGrid();
             await JS.InvokeVoidAsync("babyAlbum.unobserve", _sentinel);
         }
