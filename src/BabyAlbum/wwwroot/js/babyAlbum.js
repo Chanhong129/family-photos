@@ -93,6 +93,12 @@ window.babyAlbum = {
   readScroll() {
     return window.scrollY || 0;
   },
+  scrollToGroup(key) {
+    const el = document.querySelector(`[data-group="${CSS.escape(key)}"]`);
+    if (!el) return;
+    const top = el.getBoundingClientRect().top + window.scrollY - 72;
+    window.scrollTo(0, Math.max(0, top));
+  },
   scrollToY(y) {
     const top = Number(y) || 0;
     requestAnimationFrame(() => {

@@ -59,6 +59,13 @@ public sealed class BrowseState
         Month = month;
     }
 
+    public void Remove(string photoId)
+    {
+        _photos.Remove(photoId);
+        FeedItems.RemoveAll(item => item.Id == photoId);
+        GridItems.RemoveAll(item => item.Id == photoId);
+    }
+
     public void ForgetLists()
     {
         FeedLoaded = false;

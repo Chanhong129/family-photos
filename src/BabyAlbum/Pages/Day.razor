@@ -88,13 +88,16 @@
 
     private void Rebuild()
     {
-        var times = _items.Select(item => DateTimeOffset.TryParse(item.UploadedAt, out var t) ? t : DateTimeOffset.UnixEpoch).ToList();
-        var groups = FeedBatches.Group(_items.Select(item => item.BatchId).ToList(), _items.Select(item => item.UploaderName).ToList(), times);
+        var groups = PhotoGroups.Arrange(
+            _items.Select(item => item.MemberId).ToList(),
+            _items.Select(item => item.UploaderName).ToList(),
+            _items.Select(item => item.TakenDate).ToList(),
+            _items.Select(item => item.TakenAt).ToList());
         _posts.Clear();
         foreach (var group in groups)
         {
             var photos = group.Select(index => _items[index]).ToList();
-            var key = photos[0].BatchId ?? photos[0].Id;
+            var key = PhotoGroups.Key(photos[0].MemberId, photos[0].UploaderName, photos[0].TakenDate);
             _posts.Add(new Post(key, photos));
             _index.TryAdd(key, 0);
         }
@@ -104,6 +107,7 @@
 
     private void RemovePhoto(PhotoDto photo)
     {
+        Browse.Remove(photo.Id);
         _items.Remove(photo);
         Rebuild();
     }

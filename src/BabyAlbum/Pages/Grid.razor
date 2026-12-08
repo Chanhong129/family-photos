@@ -1,6 +1,6 @@
 @page "/grid"
 @inject PhotoApi Api
-@inject ViewerState Viewer
+@inject NavigationManager Nav
 @inject IJSRuntime JS
 @inject BrowseState Browse
 @implements IAsyncDisposable
@@ -26,10 +26,7 @@
             var cover = Cover(current);
             <button type="button" @onclick="() => Open(current)" aria-label="@Aria(current, cover)">
                 <AuthImage PhotoId="@cover.Id" Variant="thumb" Alt="" />
-                @if (current.Items.Count > 1)
-                {
-                    <span class="stack-count"><Icon Name="layers" />@current.Items.Count</span>
-                }
+                <span class="stack-count"><Icon Name="layers" />@current.Items.Count</span>
             </button>
         }
     </div>
@@ -118,20 +115,23 @@
 
     private void Rebuild()
     {
-        var times = _items.Select(item => DateTimeOffset.TryParse(item.UploadedAt, out var t) ? t : DateTimeOffset.UnixEpoch).ToList();
-        var groups = FeedBatches.Group(_items.Select(item => item.BatchId).ToList(), _items.Select(item => item.UploaderName).ToList(), times);
+        var groups = PhotoGroups.Arrange(
+            _items.Select(item => item.MemberId).ToList(),
+            _items.Select(item => item.UploaderName).ToList(),
+            _items.Select(item => item.TakenDate).ToList(),
+            _items.Select(item => item.TakenAt).ToList());
         _posts.Clear();
         foreach (var group in groups)
         {
-            var photos = group.Select(index => _items[index]).OrderBy(photo => photo.UploadedAt).ToList();
-            var key = photos[0].BatchId ?? photos[0].Id;
+            var photos = group.Select(index => _items[index]).ToList();
+            var key = PhotoGroups.Key(photos[0].MemberId, photos[0].UploaderName, photos[0].TakenDate);
             _posts.Add(new Post(key, photos));
         }
     }
 
     private static PhotoDto Cover(Post post) => post.Items[0];
 
-    private void Open(Post post) => Viewer.Open(post.Items, 0);
+    private void Open(Post post) => Nav.NavigateTo($"/feed?group={Uri.EscapeDataString(post.Key)}");
 
     private static string Aria(Post post, PhotoDto cover)
     {

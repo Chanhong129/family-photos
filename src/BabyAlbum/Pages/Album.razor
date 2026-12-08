@@ -11,7 +11,25 @@
     <div class="cal-head">
         <button type="button" class="icon-btn" @onclick="Prev" aria-label="이전 달"><Icon Name="chevron-left" /></button>
         <div>
-            <h1>@Formatting.MonthTitle(_year, _month)</h1>
+            <button type="button" class="month-title" @onclick="OpenPicker" @onclick:stopPropagation="true">@Formatting.MonthTitle(_year, _month)</button>
+            @if (_picker)
+            {
+                <div class="month-picker" @onpointerdown:stopPropagation="true" @onclick:stopPropagation="true">
+                    <div class="month-picker-year">
+                        <button type="button" class="icon-btn" @onclick="() => _pickYear--" disabled="@(_pickYear <= BirthMonth.Year)" aria-label="이전 해"><Icon Name="chevron-left" /></button>
+                        <strong>@_pickYear</strong>
+                        <button type="button" class="icon-btn" @onclick="() => _pickYear++" disabled="@(_pickYear >= _today.Year)" aria-label="다음 해"><Icon Name="chevron-right" /></button>
+                    </div>
+                    <div class="month-picker-grid">
+                        @for (var month = 1; month <= 12; month++)
+                        {
+                            var picked = month;
+                            <button type="button" class="@(picked == _month && _pickYear == _year ? "on" : "")" disabled="@(!MonthAllowed(_pickYear, picked))" @onclick="() => ChooseMonth(picked)">@picked</button>
+                        }
+                    </div>
+                    <button type="button" class="text-btn" @onclick="() => _picker = false">닫기</button>
+                </div>
+            }
             @if (!IsThisMonth)
             {
                 <button type="button" class="text-btn" @onclick="ThisMonth">오늘</button>
@@ -109,7 +127,30 @@
     private bool _anim;
     private bool _locked;
     private bool _suppressClick;
+    private bool _picker;
+    private int _pickYear;
     private bool IsThisMonth => _year == _today.Year && _month == _today.Month;
+    private DateOnly BirthMonth => new(Settings.BirthDate.Year, Settings.BirthDate.Month, 1);
+    private DateOnly LatestMonth => new(_today.Year, _today.Month, 1);
+
+    private bool MonthAllowed(int year, int month)
+    {
+        var cursor = new DateOnly(year, month, 1);
+        return cursor >= BirthMonth && cursor <= LatestMonth;
+    }
+
+    private void OpenPicker()
+    {
+        _pickYear = _year;
+        _picker = true;
+    }
+
+    private void ChooseMonth(int month)
+    {
+        if (!MonthAllowed(_pickYear, month)) return;
+        _picker = false;
+        Nav.NavigateTo($"/?month={_pickYear:0000}-{month:00}", replace: true);
+    }
     private string TrackStyle
     {
         get
@@ -187,6 +228,7 @@
     private void GoMonth(int delta)
     {
         var cursor = new DateOnly(_year, _month, 1).AddMonths(delta);
+        if (!MonthAllowed(cursor.Year, cursor.Month)) return;
         Nav.NavigateTo($"/?month={cursor:yyyy-MM}", replace: true);
     }
 

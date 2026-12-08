@@ -226,8 +226,21 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
 }
 .drawer a.active, .drawer a:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .drawer-foot { margin-top: auto; color: var(--muted); font-size: 0.85rem; }
+.drawer-version { color: var(--muted); font-size: 0.8rem; margin: 0.35rem 0 0; }
+.month-title { border: 0; background: transparent; font: inherit; font-size: 1.35rem; font-weight: 700; letter-spacing: -0.03em; }
+.month-picker {
+  position: absolute; left: 50%; top: 3.2rem; transform: translateX(-50%); z-index: 6;
+  width: min(280px, 86vw); background: var(--bg-2); color: var(--ink);
+  border-radius: 16px; box-shadow: var(--shadow); padding: 0.7rem; display: grid; gap: 0.5rem;
+}
+.month-picker-year { display: flex; align-items: center; justify-content: space-between; }
+.month-picker-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.month-picker-grid button { border: 0; border-radius: 10px; min-height: 40px; background: transparent; }
+.month-picker-grid button.on { background: var(--accent); color: var(--accent-ink); }
+.month-picker-grid button:disabled { opacity: 0.28; }
 
 .cal-head {
+  position: relative;
   display: grid;
   grid-template-columns: 44px 1fr 44px;
   align-items: center;
