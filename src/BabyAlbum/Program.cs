@@ -32,6 +32,7 @@ builder.Services.AddSingleton(sp =>
 });
 builder.Services.AddSingleton<ImageCache>();
 builder.Services.AddSingleton<BrowseState>();
+builder.Services.AddSingleton<AlbumLibrary>();
 builder.Services.AddSingleton<UploadHub>();
 
 var host = builder.Build();

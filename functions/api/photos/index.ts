@@ -77,6 +77,7 @@ export const onRequestPost = api(async ({ request, env }) => {
 
   const who = await requireActor(env, request);
   if (who instanceof Response) return who;
+  // 올린 쪽이 보낸 batchId 는 쓰지 않습니다. 묶음은 구성원과 찍은 날짜뿐입니다.
   const batchId = groupKey(who.id, who.name, takenDate);
   await cleanupStalePending(env);
   const id = crypto.randomUUID();
