@@ -309,38 +309,27 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
   white-space: nowrap;
 }
 .day .count {
+  top: 3px;
   right: 3px;
-  bottom: 3px;
   border-radius: 999px;
   background: var(--chip);
+  backdrop-filter: blur(8px);
   font-size: 0.62rem;
   line-height: 1.3;
-  padding: 0 0.25rem;
+  padding: 0 0.22rem;
 }
-.birth-mark {
+.day:has(.count) .num { max-width: calc(100% - 1.25rem); }
+.birth-mark, .moment-badge {
   left: 2px;
   right: 2px;
   bottom: 2px;
   border-radius: 999px;
   background: var(--accent);
   color: var(--accent-ink);
-  font-size: min(10px, calc((100cqi - 6px) / 5));
-  line-height: 1.2;
-  padding: 0 1px;
-  letter-spacing: -0.04em;
-  text-align: center;
-}
-.moment-badge {
-  left: 2px;
-  right: 2px;
-  bottom: 2px;
-  font-size: min(10px, calc((100cqi - 6px) / 5));
-  line-height: 1.15;
-  padding: 0 1px;
-  letter-spacing: -0.04em;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-ink);
+  font-size: min(10px, calc((100cqi - 8px) / 3.4));
+  line-height: 1.25;
+  padding: 1px 2px;
+  letter-spacing: -0.03em;
   text-align: center;
 }
 .day:has(.moment-badge) .birth-mark { bottom: 1.05rem; }
