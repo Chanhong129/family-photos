@@ -236,13 +236,58 @@ public sealed class PhotoApi
         return await ReadAsync<MilestonePage>(response);
     }
 
+    public async Task<string> CreateMilestoneAsync(MilestoneDto item)
+    {
+        var payload = new { title = item.Title, happenedOn = item.HappenedOn, memo = item.Memo, photoId = item.PhotoId, mediaKind = item.MediaKind };
+        var response = await _http.PostAsJsonAsync("api/milestones", payload);
+        var created = await ReadAsync<MilestoneDto>(response);
+        return created.Id;
+    }
+
     public async Task SaveMilestoneAsync(MilestoneDto item, bool create)
     {
+        if (create)
+        {
+            item.Id = await CreateMilestoneAsync(item);
+            return;
+        }
         var payload = new { title = item.Title, happenedOn = item.HappenedOn, memo = item.Memo, photoId = item.PhotoId };
-        var response = create
-            ? await _http.PostAsJsonAsync("api/milestones", payload)
-            : await _http.PatchAsJsonAsync($"api/milestones/{item.Id}", payload);
+        var response = await _http.PatchAsJsonAsync($"api/milestones/{item.Id}", payload);
         if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "기록을 저장하지 못했어요.");
+    }
+
+    public async Task<LikeResult> ToggleMilestoneLikeAsync(string id)
+    {
+        var response = await _http.PostAsync($"api/milestones/{id}/likes", new StringContent(""));
+        return await ReadAsync<LikeResult>(response);
+    }
+
+    public async Task<MilestoneCommentPage> GetMilestoneCommentsAsync(string id)
+    {
+        var response = await _http.GetAsync($"api/milestones/{id}/comments");
+        return await ReadAsync<MilestoneCommentPage>(response);
+    }
+
+    public async Task AddMilestoneCommentAsync(string id, string body)
+    {
+        var response = await _http.PostAsJsonAsync($"api/milestones/{id}/comments", new { body });
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "댓글을 남기지 못했어요.");
+    }
+
+    public async Task DeleteMilestoneCommentAsync(string id, string commentId)
+    {
+        var response = await _http.DeleteAsync($"api/milestones/{id}/comments?comment={Uri.EscapeDataString(commentId)}");
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "댓글을 지우지 못했어요.");
+    }
+
+    public async Task<FetchedFile?> GetMilestoneFileAsync(string id, string variant)
+    {
+        var response = await _http.GetAsync($"api/milestones/{id}/file?variant={Uri.EscapeDataString(variant)}");
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "파일을 불러오지 못했어요.");
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        var type = response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
+        return new FetchedFile(bytes, type);
     }
 
     public async Task DeleteMilestoneAsync(string id)

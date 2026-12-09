@@ -11,7 +11,7 @@ ACCESS_CODE_DISABLED = "false"
 STORAGE_LIMIT_BYTES = "10200547328"
 GOOGLE_LOGIN_ENABLED = "false"
 BIRTH_DATE = "2026-08-14"
-APP_NAME = "이솔 사진첩"
+APP_NAME = "이솔 이야기"
 
 [[d1_databases]]
 binding = "DB"

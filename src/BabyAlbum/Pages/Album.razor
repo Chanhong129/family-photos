@@ -5,8 +5,9 @@
 @inject IJSRuntime JS
 @inject BrowseState Browse
 
-<PageTitle>달력</PageTitle>
+<PageTitle>앨범</PageTitle>
 
+<ViewSwitch />
 <section class="cal" @ref="_cal" @onpointerdown="Down" @onpointermove="Move" @onpointerup="Up" @onpointercancel="Up" @onkeydown="OnKey" tabindex="0">
     <div class="cal-head">
         <button type="button" class="icon-btn" @onclick="Prev" aria-label="이전 달"><Icon Name="chevron-left" /></button>

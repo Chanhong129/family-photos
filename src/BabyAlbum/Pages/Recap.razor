@@ -22,7 +22,8 @@
         <label>끝</label>
         <input type="date" value="@_to" @onchange="EndChanged" />
         <button type="button" class="btn primary" @onclick="Play">이야기 보기</button>
-        <button type="button" class="btn" @onclick="SaveVideo" disabled="@_exporting">@(_exporting ? $"영상 만드는 중 {_exportPercent}%" : "영상으로 저장")</button>
+        <button type="button" class="btn" @onclick="SaveVideo" disabled="@_exporting">@(_exporting ? $"영상 만드는 중 {_exportIndex}/{_exportTotal}" : "영상으로 저장")</button>
+        <p class="hint">영상을 만드는 동안 이 화면을 닫지 마세요.</p>
         @if (_exportNote is not null)
         {
             <p class="hint">@_exportNote</p>
@@ -150,7 +151,8 @@ else if (_slide is not null)
     }
 
     private bool _exporting;
-    private int _exportPercent;
+    private int _exportIndex;
+    private int _exportTotal;
     private string? _exportNote;
     private DotNetObjectReference<Recap>? _video;
 
@@ -167,8 +169,9 @@ else if (_slide is not null)
     {
         if (_exporting) return;
         _exporting = true;
-        _exportPercent = 0;
-        _exportNote = "영상을 만들고 있어요. 사진이 많으면 잠시 걸려요.";
+        _exportIndex = 0;
+        _exportTotal = 0;
+        _exportNote = null;
         try
         {
             if (!await Prepare())
@@ -191,7 +194,7 @@ else if (_slide is not null)
             _video ??= DotNetObjectReference.Create(this);
             var mod = await JS.InvokeAsync<IJSObjectReference>("import", "./js/recapVideo.js");
             var result = await mod.InvokeAsync<VideoResult>("save", frames, _video);
-            _exportNote = result.Shared ? "공유 창을 열었어요." : $"영상을 저장했어요. ({result.Mime}, {result.Bytes / 1024}KB)";
+            _exportNote = $"영상을 저장했어요. ({result.Mime}, {Math.Max(1, result.Bytes / 1024)}KB)";
         }
         catch (Exception ex)
         {
@@ -204,9 +207,10 @@ else if (_slide is not null)
     }
 
     [JSInvokable]
-    public Task OnVideoProgress(int percent)
+    public Task OnVideoProgress(int index, int total)
     {
-        _exportPercent = percent;
+        _exportIndex = index;
+        _exportTotal = total;
         return InvokeAsync(StateHasChanged);
     }
 

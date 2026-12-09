@@ -1,0 +1,74 @@
+@inject PhotoApi Api
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+@if (Kind == "video" && _url is not null)
+{
+    <video @ref="_video" class="moment-video" src="@_url" poster="@_poster" autoplay muted loop playsinline @onclick="Toggle"></video>
+}
+else if (_url is not null)
+{
+    <img class="moment-still" src="@_url" alt="" />
+}
+else if (!string.IsNullOrEmpty(PhotoId))
+{
+    <AuthImage PhotoId="@PhotoId" Variant="display" Alt="" />
+}
+else
+{
+    <span class="ph ph-wait"></span>
+}
+
+@code {
+    [Parameter] public string Id { get; set; } = "";
+    [Parameter] public string? Kind { get; set; }
+    [Parameter] public string? PhotoId { get; set; }
+    [Parameter] public bool HasMedia { get; set; }
+
+    private string? _url;
+    private string? _poster;
+    private ElementReference _video;
+    private string? _loaded;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = $"{Id}:{Kind}:{HasMedia}";
+        if (key == _loaded) return;
+        _loaded = key;
+        await Release();
+        if (!HasMedia) return;
+        try
+        {
+            var file = await Api.GetMilestoneFileAsync(Id, "media");
+            if (file is null) return;
+            _url = await JS.InvokeAsync<string>("babyAlbum.objectUrl", file.Bytes, file.ContentType);
+            if (Kind == "video")
+            {
+                var poster = await Api.GetMilestoneFileAsync(Id, "poster");
+                if (poster is not null)
+                    _poster = await JS.InvokeAsync<string>("babyAlbum.objectUrl", poster.Bytes, poster.ContentType);
+            }
+        }
+        catch (ApiException) { }
+    }
+
+    private IJSObjectReference? _mod;
+
+    private async Task Toggle()
+    {
+        _mod ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/momentMedia.js");
+        await _mod.InvokeVoidAsync("toggle", _video);
+    }
+
+    private async Task Release()
+    {
+        if (_url is not null) await JS.InvokeVoidAsync("babyAlbum.revokeUrl", _url);
+        if (_poster is not null) await JS.InvokeVoidAsync("babyAlbum.revokeUrl", _poster);
+        _url = _poster = null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await Release(); } catch (Exception) { }
+    }
+}
