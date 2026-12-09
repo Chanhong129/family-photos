@@ -21,25 +21,51 @@ public sealed class AlbumLibrary
     public bool HasMore => _browse.AlbumHasMore;
     public bool Loading { get; private set; }
 
-    public async Task LoadMoreAsync(int pageSize)
+    /// <summary>다음 페이지가 없을 때까지 이어서 받습니다. 피드는 그 전에 묶음을 그리지 않습니다.</summary>
+    public async Task LoadAllAsync()
     {
         await _gate.WaitAsync();
         Loading = true;
         try
         {
-            if (!_browse.AlbumHasMore) return;
-            var page = await _api.ListAsync(null, _browse.AlbumCursor, pageSize, "desc", "taken");
-            foreach (var photo in page.Items)
-                _browse.Album.Add(_browse.Adopt(photo));
-            _browse.AlbumCursor = page.NextCursor;
-            _browse.AlbumHasMore = page.NextCursor is not null;
-            _browse.AlbumLoaded = true;
+            for (var guard = 0; guard < 200 && _browse.AlbumHasMore; guard++)
+            {
+                var before = _browse.Album.Count;
+                await FetchPageAsync(60);
+                if (!_browse.AlbumHasMore || _browse.Album.Count == before) return;
+            }
         }
         finally
         {
             Loading = false;
             _gate.Release();
         }
+    }
+
+    public async Task LoadMoreAsync(int pageSize)
+    {
+        await _gate.WaitAsync();
+        Loading = true;
+        try
+        {
+            await FetchPageAsync(pageSize);
+        }
+        finally
+        {
+            Loading = false;
+            _gate.Release();
+        }
+    }
+
+    private async Task FetchPageAsync(int pageSize)
+    {
+        if (!_browse.AlbumHasMore) return;
+        var page = await _api.ListAsync(null, _browse.AlbumCursor, pageSize, "desc", "taken");
+        foreach (var photo in page.Items)
+            _browse.Album.Add(_browse.Adopt(photo));
+        _browse.AlbumCursor = page.NextCursor;
+        _browse.AlbumHasMore = page.NextCursor is not null;
+        _browse.AlbumLoaded = true;
     }
 
     /// <summary>격자에서 고른 묶음이 목록에 들어올 때까지 다음 페이지를 받습니다.</summary>

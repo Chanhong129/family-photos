@@ -15,36 +15,42 @@
     {
         <p class="error">@_error</p>
     }
-    @if (!Library.Loading && Library.Items.Count == 0 && _error is null)
+    @if (!FeedList.CanShow(Library.Loaded, Library.HasMore))
+    {
+        @if (_error is null)
+        {
+            <p class="muted center">불러오는 중…</p>
+        }
+    }
+    else if (_posts.Count == 0)
     {
         <div class="empty">
             <h1>아직 사진이 없어요</h1>
             <a class="btn primary" href="/upload">사진 올리기</a>
         </div>
     }
-    @foreach (var post in _posts)
+    else
     {
-        var current = post;
-        var photo = current.Items[IndexOf(current)];
-        <article @key="current.Key" class="card" data-group="@current.Key" data-date="@photo.TakenDate" data-count="@current.Items.Count">
-            <header class="card-top">
-                <span class="avatar" aria-hidden="true">@Formatting.Initial(photo.UploaderName)</span>
-                <div>
-                    <strong>@photo.UploaderName</strong>
-                    <span class="muted">@Formatting.ShortDay(photo.TakenDate)@((current.Items.Count > 1) ? $" · {current.Items.Count}장" : "")</span>
-                </div>
-            </header>
-            <PhotoCarousel Photos="current.Items"
-                           Index="IndexOf(current)"
-                           IndexChanged="i => SetIndex(current.Key, i)"
-                           OnDoubleTap="() => Burst(current)"
-                           Heart="@(_heartPost == current.Key)" />
-            <PhotoActions Photo="photo" OnDeleted="() => RemovePhoto(photo)" OnChanged="Refresh" />
-        </article>
-    }
-    @if (Library.Loading)
-    {
-        <p class="muted center">불러오는 중…</p>
+        @foreach (var post in _posts)
+        {
+            var current = post;
+            var photo = current.Items[IndexOf(current)];
+            <article @key="current.Key" class="card" data-group="@current.Key" data-date="@photo.TakenDate" data-count="@current.Items.Count">
+                <header class="card-top">
+                    <span class="avatar" aria-hidden="true">@Formatting.Initial(photo.UploaderName)</span>
+                    <div>
+                        <strong>@photo.UploaderName</strong>
+                        <span class="muted">@Formatting.ShortDay(photo.TakenDate)@((current.Items.Count > 1) ? $" · {current.Items.Count}장" : "")</span>
+                    </div>
+                </header>
+                <PhotoCarousel Photos="current.Items"
+                               Index="IndexOf(current)"
+                               IndexChanged="i => SetIndex(current.Key, i)"
+                               OnDoubleTap="() => Burst(current)"
+                               Heart="@(_heartPost == current.Key)" />
+                <PhotoActions Photo="photo" OnDeleted="() => RemovePhoto(photo)" OnChanged="Refresh" />
+            </article>
+        }
     }
     <div @ref="_sentinel" class="sentinel"></div>
 </section>
@@ -68,21 +74,39 @@
     [SupplyParameterFromQuery(Name = "date")]
     public string? DateQuery { get; set; }
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
-        if (Library.Loaded) return;
+        _ = LoadInitial();
+    }
+
+    private async Task LoadInitial()
+    {
         try
         {
-            await Library.LoadMoreAsync(12);
+            if (!FeedList.CanShow(Library.Loaded, Library.HasMore))
+                await Library.LoadAllAsync();
             _error = null;
         }
         catch (ApiException ex)
         {
             _error = ex.Message;
         }
+        await InvokeAsync(async () =>
+        {
+            await ApplyQueryAsync();
+            Rebuild();
+            StateHasChanged();
+        });
     }
 
     protected override async Task OnParametersSetAsync()
+    {
+        if (!FeedList.CanShow(Library.Loaded, Library.HasMore)) return;
+        await ApplyQueryAsync();
+        Rebuild();
+    }
+
+    private async Task ApplyQueryAsync()
     {
         if (!string.IsNullOrEmpty(GroupQuery))
         {
@@ -123,7 +147,6 @@
             _scroll = Browse.FeedScroll;
             _restoredScroll = true;
         }
-        Rebuild();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -139,7 +162,7 @@
             _scroll = null;
             await JS.InvokeVoidAsync("babyAlbum.scrollToY", y);
         }
-        if (_observing || !Library.HasMore) return;
+        if (_observing || !Library.HasMore || !FeedList.CanShow(Library.Loaded, Library.HasMore)) return;
         _self ??= DotNetObjectReference.Create(this);
         await JS.InvokeVoidAsync("babyAlbum.observeSentinel", _sentinel, _self);
         _observing = true;
@@ -153,7 +176,7 @@
         if (Library.Loading || !Library.HasMore) return;
         try
         {
-            await Library.LoadMoreAsync(12);
+            await Library.LoadAllAsync();
             _error = null;
         }
         catch (ApiException ex)
@@ -172,6 +195,7 @@
     private void Rebuild()
     {
         _posts.Clear();
+        if (!FeedList.CanShow(Library.Loaded, Library.HasMore)) return;
         _posts.AddRange(Library.Groups());
         foreach (var post in _posts)
         {
