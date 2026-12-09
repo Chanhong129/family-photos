@@ -28,6 +28,7 @@
     @if (_tip is not null)
     {
         <div class="chart-tip" style="@_tip.Style">
+            <strong class="tip-date">@_tip.Date</strong>
             @foreach (var row in _tip.Rows)
             {
                 <div><span>@row.Label</span><strong>@row.Value</strong></div>
@@ -157,9 +158,9 @@
             markerY = Y(recordedValue);
         }
         var refs = At(at);
-        _tip = new Tip(vx, markerY, "left:8px; right:8px; top:8px;",
+        var place = vx > 180 ? "right:8px; top:8px;" : "left:8px; top:8px;";
+        _tip = new Tip(vx, markerY, place, date,
         [
-            new TipRow("날짜", date),
             new TipRow("이솔이 기록", recorded),
             new TipRow("상위 3%", $"{refs.P97:0.#}{Unit}"),
             new TipRow("중위 50%", $"{refs.P50:0.#}{Unit}"),
@@ -189,7 +190,7 @@
         values[index - 1] + (values[index] - values[index - 1]) * t;
 
     private sealed record TipRow(string Label, string Value);
-    private sealed record Tip(double X, double Y, string Style, IReadOnlyList<TipRow> Rows);
+    private sealed record Tip(double X, double Y, string Style, string Date, IReadOnlyList<TipRow> Rows);
 
     private sealed class Box
     {

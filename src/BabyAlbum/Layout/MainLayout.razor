@@ -66,16 +66,20 @@
                     <Icon Name="calendar" />
                     <span>앨범</span>
                 </a>
-                <NavLink href="/moments">
-                    <Icon Name="spark" />
-                    <span>첫 순간들</span>
-                </NavLink>
-                <NavLink href="/growth">
-                    <Icon Name="sprout" />
-                    <span>쑥쑥 성장 일기</span>
-                </NavLink>
+                <a href="/recap" class="@(PathOnly == "/recap" ? "active" : "")">
+                    <Icon Name="story" />
+                    <span>하이라이트</span>
+                </a>
+                <a href="/moments" class="@(RecordTab ? "active" : "")">
+                    <Icon Name="list" />
+                    <span>기록</span>
+                </a>
             </div>
         </nav>
+    }
+    @if (AlbumTab)
+    {
+        <a class="fab" href="/upload" aria-label="사진 올리기"><Icon Name="plus" /></a>
     }
 
     <PhotoViewer />
@@ -96,7 +100,8 @@
         }
     }
     private bool AlbumTab => PathOnly is "/" or "/feed" or "/grid";
-    private bool ShowTabs => AlbumTab || PathOnly is "/moments" or "/growth";
+    private bool RecordTab => PathOnly is "/moments" or "/growth";
+    private bool ShowTabs => AlbumTab || RecordTab || PathOnly == "/recap";
     private bool ShowBack => !ShowTabs;
     private bool ShowAge => ShowTabs;
     private string Title => Settings.AppName;
