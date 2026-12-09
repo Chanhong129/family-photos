@@ -125,7 +125,7 @@ window.babyAlbum = {
       let offset = bar ? bar.getBoundingClientRect().bottom : 0;
       if (sw) {
         const gap = parseFloat(getComputedStyle(sw).marginBottom) || 0;
-        offset += sw.offsetHeight + gap;
+        offset = sw.getBoundingClientRect().bottom + gap;
       }
       const top = el.getBoundingClientRect().top + window.scrollY - offset;
       window.scrollTo(0, Math.max(0, top));
