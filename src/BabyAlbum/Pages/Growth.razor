@@ -30,7 +30,7 @@
                 </div>
                 @if (Settings.IsAdmin)
                 {
-                    <button type="button" class="text-btn" @onclick="() => Edit(entry)">고치기</button>
+                    <button type="button" class="icon-btn tiny" @onclick="() => Edit(entry)" aria-label="고치기"><Icon Name="pencil" /></button>
                 }
             </li>
         }
