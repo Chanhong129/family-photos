@@ -20,10 +20,15 @@ export const onRequestPatch = api(async ({ params, request, env }) => {
   const photoId = body.photoId && isId(String(body.photoId)) ? String(body.photoId) : null;
   const now = new Date().toISOString();
   await env.DB.prepare(
-    `UPDATE milestones SET title = ?, happened_on = ?, memo = ?, photo_id = ?, updated_at = ? WHERE id = ?`,
+    `UPDATE milestones SET title = ?, happened_on = ?, memo = ?, updated_at = ? WHERE id = ?`,
   )
-    .bind(title, happenedOn, clip(body.memo, 200) || null, photoId, now, id)
+    .bind(title, happenedOn, clip(body.memo, 200) || null, now, id)
     .run();
+  if (photoId) {
+    await env.DB.prepare(`UPDATE milestones SET photo_id = ?, media_kind = NULL, media_key = NULL WHERE id = ?`)
+      .bind(photoId, id)
+      .run();
+  }
   return json({ ok: true });
 });
 
@@ -32,6 +37,15 @@ export const onRequestDelete = api(async ({ params, request, env }) => {
   if (denied instanceof Response) return denied;
   const id = one(params.id);
   if (!isId(id)) return json({ error: "기록을 찾지 못했어요." }, 404);
-  await env.DB.prepare(`DELETE FROM milestones WHERE id = ?`).bind(id).run();
+  const row = await env.DB.prepare(`SELECT media_key, poster_key FROM milestones WHERE id = ?`)
+    .bind(id)
+    .first<{ media_key: string | null; poster_key: string | null }>();
+  if (row?.media_key) await env.PHOTOS.delete(row.media_key);
+  if (row?.poster_key) await env.PHOTOS.delete(row.poster_key);
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM milestone_likes WHERE milestone_id = ?`).bind(id),
+    env.DB.prepare(`DELETE FROM milestone_comments WHERE milestone_id = ?`).bind(id),
+    env.DB.prepare(`DELETE FROM milestones WHERE id = ?`).bind(id),
+  ]);
   return json({ ok: true });
 });

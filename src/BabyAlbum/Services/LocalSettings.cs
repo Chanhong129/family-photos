@@ -24,7 +24,7 @@ public sealed class LocalSettings
     public long StorageLimitBytes { get; private set; } = 10_200_547_328;
     public DateOnly BirthDate { get; private set; } = new(2026, 8, 14);
     public string ChildName { get; private set; } = "딸";
-    public string AppName { get; private set; } = "이솔 사진첩";
+    public string AppName { get; private set; } = "이솔 이야기";
     public string DeviceId { get; private set; } = "";
     public string SessionToken { get; private set; } = "";
     public string MemberId { get; private set; } = "";

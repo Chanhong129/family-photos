@@ -1,94 +1,262 @@
 @page "/moments"
 @inject PhotoApi Api
 @inject LocalSettings Settings
+@inject IJSRuntime JS
 
 <PageTitle>첫 순간들</PageTitle>
 
-<section class="sheet">
-    <p class="lead">처음 한 일들을 날짜와 함께 남겨요. 달력에는 작은 표시가 붙고, 50일·100일·200일·매달 생일·첫 돌은 생일로부터 알아서 보여 줍니다.</p>
-    @if (_error is not null) { <p class="error">@_error</p> }
-    <div class="chips">
-        @foreach (var preset in Presets)
+<section class="moments">
+    <RecordTabs />
+    <div class="page-bar">
+        <span></span>
+        <strong>첫 순간들</strong>
+        @if (Settings.IsAdmin)
         {
-            <button type="button" class="btn small" @onclick="() => _title = preset">@preset</button>
+            <button type="button" class="icon-btn" @onclick="OpenNew" aria-label="순간 남기기"><Icon Name="plus" /></button>
+        }
+        else
+        {
+            <span></span>
         }
     </div>
-    <ul class="timeline">
-        @foreach (var item in _items.OrderByDescending(row => row.HappenedOn))
-        {
-            <li>
-                @if (item.PhotoId is not null)
-                {
-                    <AuthImage PhotoId="@item.PhotoId" Variant="thumb" Alt="" />
-                }
+    @if (_error is not null) { <p class="error">@_error</p> }
+    @if (_form)
+    {
+        <div class="sheet moment-form">
+            <h2>@(_editing is null ? "새 순간" : "고치기")</h2>
+            <label>이름</label>
+            <input @bind="_title" maxlength="40" placeholder="뒤집기" />
+            <label>날짜</label>
+            <input type="date" value="@_date" @onchange="e => _date = e.Value?.ToString() ?? _date" />
+            <label>메모</label>
+            <input @bind="_memo" maxlength="200" />
+            @if (_editing is null)
+            {
+                <label>사진 또는 영상 하나</label>
+                <input @ref="_file" type="file" accept="image/*,video/*" />
+                <p class="hint">영상은 10초 안, 100MB 안이어야 해요. 길면 줄이거나 압축한 뒤 올려 주세요.</p>
+            }
+            <div class="row">
+                <button type="button" class="btn" @onclick="CloseForm">취소</button>
+                <button type="button" class="btn primary" @onclick="Save" disabled="@_busy">저장</button>
+            </div>
+        </div>
+    }
+    @foreach (var item in _items.OrderByDescending(row => row.HappenedOn))
+    {
+        var current = item;
+        <article class="card moment-feed">
+            <header class="card-top">
+                <span class="avatar" aria-hidden="true">@(current.MediaKind == "video" ? "영" : "순")</span>
                 <div>
-                    <strong>@item.Title</strong>
-                    <p class="muted">@Formatting.DayHeading(item.HappenedOn)</p>
-                    @if (!string.IsNullOrWhiteSpace(item.Memo)) { <p>@item.Memo</p> }
+                    <strong>@current.Title</strong>
+                    <span class="muted">@Formatting.ShortDay(current.HappenedOn)</span>
                 </div>
+            </header>
+            @if (current.HasMedia || current.PhotoId is not null)
+            {
+                <MomentClip Id="@current.Id" Kind="@current.MediaKind" PhotoId="@current.PhotoId" HasMedia="@current.HasMedia" />
+            }
+            @if (!string.IsNullOrWhiteSpace(current.Memo))
+            {
+                <p class="memo">@current.Memo</p>
+            }
+            <div class="actions">
+                <button type="button" class="@(current.LikedByMe ? "on" : "")" @onclick="() => Like(current)" aria-label="좋아요">
+                    <Icon Name="@(current.LikedByMe ? "heart-on" : "heart")" />
+                    <span>@current.LikeCount</span>
+                </button>
+                <button type="button" @onclick="() => Comments(current)" aria-label="댓글">
+                    <Icon Name="chat" />
+                    <span>@current.CommentCount</span>
+                </button>
                 @if (Settings.IsAdmin)
                 {
-                    <button type="button" class="text-btn" @onclick="() => Remove(item)">지우기</button>
+                    <button type="button" @onclick="() => Edit(current)" aria-label="수정"><Icon Name="pencil" /></button>
                 }
-            </li>
-        }
-    </ul>
-    @if (Settings.IsAdmin)
-    {
-    <h2>새 순간</h2>
-    <label>이름</label>
-    <input @bind="_title" maxlength="40" placeholder="뒤집기" />
-    <label>날짜</label>
-    <input type="date" value="@_date" @onchange="e => _date = e.Value?.ToString() ?? _date" />
-    <label>메모</label>
-    <input @bind="_memo" maxlength="200" />
-    <button type="button" class="btn primary" @onclick="Save">남기기</button>
+                @if (current.HasMedia || current.PhotoId is not null)
+                {
+                    <button type="button" @onclick="() => Download(current)" aria-label="다운로드"><Icon Name="download" /></button>
+                }
+                @if (Settings.IsAdmin)
+                {
+                    <button type="button" class="push danger" @onclick="() => Remove(current)" aria-label="삭제"><Icon Name="trash" /></button>
+                }
+            </div>
+            @if (_openComments == current.Id)
+            {
+                <div class="comments">
+                    @foreach (var comment in _comments)
+                    {
+                        <p><strong>@comment.AuthorName</strong> @comment.Body</p>
+                    }
+                    <form class="comment-form" @onsubmit="() => AddComment(current)" @onsubmit:preventDefault>
+                        <input @bind="_comment" maxlength="140" aria-label="댓글" placeholder="댓글" />
+                        <button class="btn small" type="submit">남기기</button>
+                    </form>
+                </div>
+            }
+        </article>
     }
-    else
+    @if (!_items.Any() && _error is null)
     {
-        <p class="hint">첫 순간을 남기거나 지우는 일은 관리자만 할 수 있어요.</p>
+        <p class="empty-inline">아직 남긴 순간이 없어요.</p>
     }
 </section>
 
 @code {
-    private static readonly string[] Presets = ["뒤집기", "배밀이", "기기", "앉기", "서기", "첫걸음", "첫 이", "첫 단어", "첫 이유식", "첫 웃음"];
     private readonly List<MilestoneDto> _items = [];
+    private readonly List<MilestoneComment> _comments = [];
+    private string? _error;
+    private bool _form;
+    private bool _busy;
+    private string? _editing;
+    private string? _openComments;
     private string _title = "";
     private string _date = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
     private string _memo = "";
-    private string? _error;
+    private string _comment = "";
+    private ElementReference _file;
+    private IJSObjectReference? _media;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnInitializedAsync() => await Reload();
+
+    private async Task Reload()
+    {
+        var page = await Api.GetMilestonesAsync();
+        _items.Clear();
+        _items.AddRange(page.Items);
+    }
+
+    private void OpenNew()
+    {
+        _editing = null;
+        _title = _memo = "";
+        _date = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+        _form = true;
+    }
+
+    private void Edit(MilestoneDto item)
+    {
+        _editing = item.Id;
+        _title = item.Title;
+        _date = item.HappenedOn;
+        _memo = item.Memo ?? "";
+        _form = true;
+    }
+
+    private void CloseForm() => _form = false;
+
+    private async Task Save()
+    {
+        if (!Settings.IsAdmin) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            if (_editing is null)
+            {
+                _media ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/momentMedia.js");
+                var probe = await _media.InvokeAsync<Probe?>("probe", _file);
+                if (probe?.Error is not null)
+                {
+                    _error = probe.Error;
+                    return;
+                }
+                var created = new MilestoneDto { Title = _title, HappenedOn = _date, Memo = _memo, MediaKind = probe?.Kind };
+                var id = await Api.CreateMilestoneAsync(created);
+                if (probe?.Kind is not null)
+                    await _media.InvokeVoidAsync("upload", _file, Settings.ApiBase, Settings.SessionToken, Settings.DeviceId, id);
+            }
+            else
+            {
+                await Api.SaveMilestoneAsync(new MilestoneDto { Id = _editing, Title = _title, HappenedOn = _date, Memo = _memo }, create: false);
+            }
+            await Reload();
+            _form = false;
+        }
+        catch (Exception ex)
+        {
+            _error = string.IsNullOrWhiteSpace(ex.Message) ? "기록을 저장하지 못했어요." : ex.Message;
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task Like(MilestoneDto item)
     {
         try
         {
-            var page = await Api.GetMilestonesAsync();
-            _items.AddRange(page.Items);
+            var result = await Api.ToggleMilestoneLikeAsync(item.Id);
+            item.LikedByMe = result.Liked;
+            item.LikeCount = result.LikeCount;
         }
         catch (ApiException ex) { _error = ex.Message; }
     }
 
-    private async Task Save()
+    private async Task Comments(MilestoneDto item)
+    {
+        if (_openComments == item.Id) { _openComments = null; return; }
+        try
+        {
+            var page = await Api.GetMilestoneCommentsAsync(item.Id);
+            _comments.Clear();
+            _comments.AddRange(page.Items);
+            _openComments = item.Id;
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private async Task AddComment(MilestoneDto item)
+    {
+        if (string.IsNullOrWhiteSpace(_comment)) return;
+        try
+        {
+            await Api.AddMilestoneCommentAsync(item.Id, _comment);
+            _comment = "";
+            item.CommentCount++;
+            var page = await Api.GetMilestoneCommentsAsync(item.Id);
+            _comments.Clear();
+            _comments.AddRange(page.Items);
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private async Task Download(MilestoneDto item)
     {
         try
         {
-            await Api.SaveMilestoneAsync(new MilestoneDto { Title = _title, HappenedOn = _date, Memo = _memo }, create: true);
-            var page = await Api.GetMilestonesAsync();
-            _items.Clear();
-            _items.AddRange(page.Items);
-            _title = _memo = "";
-            _error = null;
+            if (item.HasMedia)
+            {
+                var file = await Api.GetMilestoneFileAsync(item.Id, "media");
+                if (file is null) return;
+                var ext = file.ContentType.Contains("mp4") ? "mp4" : file.ContentType.Contains("webm") ? "webm" : file.ContentType.Contains("png") ? "png" : "jpg";
+                await JS.InvokeVoidAsync("babyAlbum.saveBytes", file.Bytes, $"순간-{item.HappenedOn}.{ext}", file.ContentType);
+            }
+            else if (item.PhotoId is not null)
+            {
+                var file = await Api.GetFileAsync(item.PhotoId, "display");
+                if (file is null) return;
+                await JS.InvokeVoidAsync("babyAlbum.saveBytes", file.Bytes, $"순간-{item.HappenedOn}.jpg", file.ContentType);
+            }
         }
-        catch (ApiException ex) { _error = ex.Message; }
+        catch (Exception ex) { _error = ex.Message; }
     }
 
     private async Task Remove(MilestoneDto item)
     {
+        if (!Settings.IsAdmin) return;
         try
         {
             await Api.DeleteMilestoneAsync(item.Id);
             _items.Remove(item);
         }
         catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private sealed class Probe
+    {
+        public string? Kind { get; set; }
+        public string? Error { get; set; }
+        public double Duration { get; set; }
     }
 }

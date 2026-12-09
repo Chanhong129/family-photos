@@ -22,18 +22,16 @@
                 <circle class="marker" cx="@Px(_tip.X)" cy="@Px(_tip.Y)" r="5" />
             }
         }
-        <text class="unit" x="8" y="22">@Unit</text>
         <text x="250" y="196">개월</text>
     </svg>
     @if (_tip is not null)
     {
         <div class="chart-tip" style="@_tip.Style">
-            <strong>@_tip.Title</strong>
-            @if (_tip.Recorded is not null)
+            <strong class="tip-date">@_tip.Date</strong>
+            @foreach (var row in _tip.Rows)
             {
-                <span>@_tip.Recorded</span>
+                <div class="@(row.Mine ? "mine" : null)"><span>@row.Label</span><strong>@row.Value</strong></div>
             }
-            <span>@_tip.Reference</span>
         </div>
     }
 </div>
@@ -147,26 +145,26 @@
             }
         }
         var at = months;
-        var title = $"생후 {months:0.#}개월";
-        string? recorded = null;
+        var date = $"생후 {months:0.#}개월";
+        string recorded = "—";
         var markerY = Y(At(at).P50);
         if (snapped is not null && DateOnly.TryParse(snapped.MeasuredOn, out var day) && Value(snapped) is double recordedValue)
         {
             at = Months(day);
             vx = X(at);
-            title = Formatting.DayHeading(snapped.MeasuredOn);
-            recorded = $"기록 {recordedValue:0.#}{Unit}";
+            date = Formatting.DayHeading(snapped.MeasuredOn);
+            recorded = $"{recordedValue:0.#}{Unit}";
             markerY = Y(recordedValue);
         }
         var refs = At(at);
-        var leftPct = Math.Clamp(vx / 320 * 100, 8, 78);
-        _tip = new Tip(
-            vx,
-            markerY,
-            title,
-            recorded,
-            $"3% {refs.P3:0.#}{Unit} · 50% {refs.P50:0.#}{Unit} · 97% {refs.P97:0.#}{Unit}",
-            $"left:{leftPct.ToString(System.Globalization.CultureInfo.InvariantCulture)}%; top:18px;");
+        var place = vx > 180 ? "right:8px; top:2.6rem;" : "left:58px; top:2.6rem;";
+        _tip = new Tip(vx, markerY, place, date,
+        [
+            new TipRow("이솔이 기록", recorded, true),
+            new TipRow("상위 3%", $"{refs.P97:0.#}{Unit}"),
+            new TipRow("중위 50%", $"{refs.P50:0.#}{Unit}"),
+            new TipRow("하위 97%", $"{refs.P3:0.#}{Unit}"),
+        ]);
     }
 
     private (double P3, double P50, double P97) At(double months)
@@ -190,7 +188,8 @@
     private static double Mix(double[] values, int index, double t) =>
         values[index - 1] + (values[index] - values[index - 1]) * t;
 
-    private sealed record Tip(double X, double Y, string Title, string? Recorded, string Reference, string Style);
+    private sealed record TipRow(string Label, string Value, bool Mine = false);
+    private sealed record Tip(double X, double Y, string Style, string Date, IReadOnlyList<TipRow> Rows);
 
     private sealed class Box
     {

@@ -8,25 +8,16 @@
 
 <PageTitle>이달의 이야기</PageTitle>
 
-@if (!_playing)
+@if (!_ready)
+{
+    <p class="muted center">이야기를 준비하고 있어요</p>
+}
+else if (!_playing)
 {
     <section class="sheet recap-pick">
-        <p class="lead">기간을 고르면 그 사이 사진을 이야기처럼 넘겨 봐요. 아무것도 고르지 않으면 최근 30일입니다.</p>
-        <div class="chips" role="group" aria-label="빠른 기간">
-            <button type="button" class="@(_preset == "30" ? "on" : "")" @onclick='() => Apply("30")'>최근 30일</button>
-            <button type="button" class="@(_preset == "this" ? "on" : "")" @onclick='() => Apply("this")'>이번 달</button>
-            <button type="button" class="@(_preset == "last" ? "on" : "")" @onclick='() => Apply("last")'>지난 달</button>
-        </div>
-        <label>시작</label>
-        <input type="date" value="@_from" @onchange="StartChanged" />
-        <label>끝</label>
-        <input type="date" value="@_to" @onchange="EndChanged" />
-        <button type="button" class="btn primary" @onclick="Play">이야기 보기</button>
-        <button type="button" class="btn" @onclick="SaveVideo" disabled="@_exporting">@(_exporting ? $"영상 만드는 중 {_exportPercent}%" : "영상으로 저장")</button>
-        @if (_exportNote is not null)
-        {
-            <p class="hint">@_exportNote</p>
-        }
+        <p class="lead">이 기간에 담을 이야기가 없어요.</p>
+        @PeriodPicker
+        <button type="button" class="btn primary" @onclick="Play">다시 보기</button>
     </section>
 }
 else if (_slide is not null)
@@ -44,6 +35,25 @@ else if (_slide is not null)
             }
         </div>
         <button type="button" class="icon-btn light story-x" @onclick="Close" @onpointerdown:stopPropagation="true" aria-label="닫기"><Icon Name="close" /></button>
+        <div class="story-tools" @onpointerdown:stopPropagation="true" @onpointerup:stopPropagation="true">
+            <button type="button" class="story-tool" @onclick="() => _range = !_range">기간</button>
+            <button type="button" class="story-tool" @onclick="SaveVideo" disabled="@_exporting">@(_exporting ? $"{_exportIndex}/{_exportTotal}" : "영상")</button>
+        </div>
+        @if (_range)
+        {
+            <div class="story-range" @onpointerdown:stopPropagation="true" @onpointerup:stopPropagation="true">
+                @PeriodPicker
+                <button type="button" class="btn small" @onclick="Replay">이 기간으로 보기</button>
+                @if (_exporting)
+                {
+                    <p class="hint">영상을 만드는 동안 이 화면을 닫지 마세요.</p>
+                }
+                @if (_exportNote is not null)
+                {
+                    <p class="hint">@_exportNote</p>
+                }
+            </div>
+        }
         <div class="story-card kind-@_slide.Kind" @key="_frame">
             @if (_slide.Kind is "photo" or "best")
             {
@@ -94,6 +104,8 @@ else if (_slide is not null)
     private string _to = "";
     private string _preset = "30";
     private bool _playing;
+    private bool _ready;
+    private bool _range;
     private bool _reduce;
     private int _frame;
     private double _progress;
@@ -112,6 +124,24 @@ else if (_slide is not null)
         Apply("30");
         try { _reduce = await JS.InvokeAsync<bool>("babyAlbum.reducedMotion"); }
         catch (JSException) { }
+        await Play();
+        _ready = true;
+    }
+
+    private RenderFragment PeriodPicker => @<div class="chips" role="group" aria-label="빠른 기간">
+        <button type="button" class="@(_preset == "30" ? "on" : "")" @onclick='() => Apply("30")'>최근 30일</button>
+        <button type="button" class="@(_preset == "this" ? "on" : "")" @onclick='() => Apply("this")'>이번 달</button>
+        <button type="button" class="@(_preset == "last" ? "on" : "")" @onclick='() => Apply("last")'>지난 달</button>
+        <label class="sr" for="recap-from">시작</label>
+        <input id="recap-from" type="date" value="@_from" @onchange="StartChanged" />
+        <label class="sr" for="recap-to">끝</label>
+        <input id="recap-to" type="date" value="@_to" @onchange="EndChanged" />
+    </div>;
+
+    private async Task Replay()
+    {
+        _range = false;
+        await Play();
     }
 
     private void Apply(string preset)
@@ -150,7 +180,8 @@ else if (_slide is not null)
     }
 
     private bool _exporting;
-    private int _exportPercent;
+    private int _exportIndex;
+    private int _exportTotal;
     private string? _exportNote;
     private DotNetObjectReference<Recap>? _video;
 
@@ -166,12 +197,15 @@ else if (_slide is not null)
     private async Task SaveVideo()
     {
         if (_exporting) return;
+        _paused = true;
         _exporting = true;
-        _exportPercent = 0;
-        _exportNote = "영상을 만들고 있어요. 사진이 많으면 잠시 걸려요.";
+        _exportIndex = 0;
+        _exportTotal = 0;
+        _exportNote = null;
+        _range = true;
         try
         {
-            if (!await Prepare())
+            if (_slides.Count == 0 && !await Prepare())
             {
                 _exportNote = "이 기간에 담을 내용이 없어요.";
                 return;
@@ -191,7 +225,7 @@ else if (_slide is not null)
             _video ??= DotNetObjectReference.Create(this);
             var mod = await JS.InvokeAsync<IJSObjectReference>("import", "./js/recapVideo.js");
             var result = await mod.InvokeAsync<VideoResult>("save", frames, _video);
-            _exportNote = result.Shared ? "공유 창을 열었어요." : $"영상을 저장했어요. ({result.Mime}, {result.Bytes / 1024}KB)";
+            _exportNote = $"영상을 저장했어요. ({result.Mime}, {Math.Max(1, result.Bytes / 1024)}KB)";
         }
         catch (Exception ex)
         {
@@ -200,13 +234,15 @@ else if (_slide is not null)
         finally
         {
             _exporting = false;
+            _paused = false;
         }
     }
 
     [JSInvokable]
-    public Task OnVideoProgress(int percent)
+    public Task OnVideoProgress(int index, int total)
     {
-        _exportPercent = percent;
+        _exportIndex = index;
+        _exportTotal = total;
         return InvokeAsync(StateHasChanged);
     }
 

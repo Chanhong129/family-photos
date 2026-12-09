@@ -29,16 +29,7 @@
                     <span>@AgeText.Format(Settings.BirthDate, DateOnly.FromDateTime(DateTime.Today))</span>
                 }
             </div>
-            @if (ShowUpload)
-            {
-                <a class="icon-btn" href="/upload" aria-label="사진 올리기">
-                    <Icon Name="plus" />
-                </a>
-            }
-            else
-            {
-                <span></span>
-            }
+            <span></span>
         </div>
     </header>
 
@@ -51,12 +42,7 @@
                 @(string.IsNullOrWhiteSpace(Settings.UploaderName) ? "로그인" : Settings.UploaderName)
             </p>
             <nav>
-                <NavLink href="/" Match="NavLinkMatch.All" @onclick="CloseDrawer"><Icon Name="calendar" /> 앨범</NavLink>
-                <NavLink href="/moments" @onclick="CloseDrawer"><Icon Name="spark" /> 첫 순간들</NavLink>
-                <NavLink href="/growth" @onclick="CloseDrawer"><Icon Name="sprout" /> 쑥쑥 성장일기</NavLink>
-                <NavLink href="/recap" @onclick="CloseDrawer"><Icon Name="story" /> 이달의 이야기</NavLink>
-                <NavLink href="/upload" @onclick="CloseDrawer"><Icon Name="plus" /> 사진 올리기</NavLink>
-                <NavLink href="/log" @onclick="CloseDrawer"><Icon Name="list" /> 올린 기록</NavLink>
+                <NavLink href="/" Match="NavLinkMatch.All" @onclick="CloseDrawer"><Icon Name="calendar" /> 메인</NavLink>
                 <NavLink href="/settings" @onclick="CloseDrawer"><Icon Name="settings" /> 설정</NavLink>
             </nav>
             <p class="drawer-foot">우리 가족 앨범❤️</p>
@@ -74,22 +60,26 @@
 
     @if (ShowTabs)
     {
-        <nav class="bottomnav" aria-label="보기">
+        <nav class="bottomnav" aria-label="이동">
             <div class="bottomnav-inner">
-                <NavLink href="/" Match="NavLinkMatch.All">
+                <a href="/" class="@(AlbumTab ? "active" : "")">
                     <Icon Name="calendar" />
-                    <span>달력</span>
-                </NavLink>
-                <NavLink href="/feed">
-                    <Icon Name="feed" />
-                    <span>피드</span>
-                </NavLink>
-                <NavLink href="/grid">
-                    <Icon Name="grid" />
-                    <span>격자</span>
-                </NavLink>
+                    <span>앨범</span>
+                </a>
+                <a href="/recap" class="@(PathOnly == "/recap" ? "active" : "")">
+                    <Icon Name="story" />
+                    <span>하이라이트</span>
+                </a>
+                <a href="/moments" class="@(RecordTab ? "active" : "")">
+                    <Icon Name="list" />
+                    <span>기록</span>
+                </a>
             </div>
         </nav>
+    }
+    @if (AlbumTab)
+    {
+        <a class="fab" href="/upload" aria-label="사진 올리기"><Icon Name="plus" /></a>
     }
 
     <PhotoViewer />
@@ -97,23 +87,24 @@
 
 @code {
     private bool _drawer;
-    private string Rel => "/" + Nav.ToBaseRelativePath(Nav.Uri).Trim('/');
-    private bool ShowTabs => Rel is "/" or "/feed" or "/grid" || Rel.StartsWith("/?");
-    private bool ShowBack => !ShowTabs;
-    private bool ShowUpload => ShowTabs;
-    private bool ShowAge => ShowTabs;
-
-    private string Title => Rel switch
+    private string PathOnly
     {
-        "/" or "/feed" or "/grid" => Settings.AppName,
-        "/upload" => "사진 올리기",
-        "/log" => "올린 기록",
-        "/settings" => "설정",
-        "/growth" => "쑥쑥 성장일기",
-        "/moments" => "첫 순간들",
-        "/recap" => "이달의 이야기",
-        _ => Settings.AppName,
-    };
+        get
+        {
+            var rel = Nav.ToBaseRelativePath(Nav.Uri);
+            var query = rel.IndexOf('?');
+            if (query >= 0) rel = rel[..query];
+            var hash = rel.IndexOf('#');
+            if (hash >= 0) rel = rel[..hash];
+            return "/" + rel.Trim('/');
+        }
+    }
+    private bool AlbumTab => PathOnly is "/" or "/feed" or "/grid";
+    private bool RecordTab => PathOnly is "/moments" or "/growth";
+    private bool ShowTabs => AlbumTab || RecordTab || PathOnly == "/recap";
+    private bool ShowBack => !ShowTabs;
+    private bool ShowAge => ShowTabs;
+    private string Title => Settings.AppName;
 
     private DotNetObjectReference<MainLayout>? _self;
     private bool _popBound;

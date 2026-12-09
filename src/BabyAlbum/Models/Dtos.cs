@@ -6,7 +6,7 @@ public sealed class AppConfig
     public bool GoogleLoginEnabled { get; set; }
     public long StorageLimitBytes { get; set; }
     public string BirthDate { get; set; } = "2026-08-14";
-    public string AppName { get; set; } = "이솔 사진첩";
+    public string AppName { get; set; } = "이솔 이야기";
     public bool AdminEnabled { get; set; }
 }
 
@@ -169,6 +169,25 @@ public sealed class MilestoneDto
     public string HappenedOn { get; set; } = "";
     public string? Memo { get; set; }
     public string? PhotoId { get; set; }
+    public string? MediaKind { get; set; }
+    public string? MediaContentType { get; set; }
+    public bool HasMedia { get; set; }
+    public int LikeCount { get; set; }
+    public int CommentCount { get; set; }
+    public bool LikedByMe { get; set; }
+}
+
+public sealed class MilestoneComment
+{
+    public string Id { get; set; } = "";
+    public string AuthorName { get; set; } = "";
+    public string Body { get; set; } = "";
+    public string CreatedAt { get; set; } = "";
+}
+
+public sealed class MilestoneCommentPage
+{
+    public List<MilestoneComment> Items { get; set; } = [];
 }
 
 public sealed class MilestonePage

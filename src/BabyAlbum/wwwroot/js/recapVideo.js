@@ -122,51 +122,81 @@ async function paint(ctx, slide, index) {
   }
 }
 
-function shareOrSave(blob) {
+function download(blob) {
   const ext = blob.type.includes("mp4") ? "mp4" : "webm";
-  const file = new File([blob], `이솔-이야기.${ext}`, { type: blob.type || "video/webm" });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    return navigator.share({ files: [file], title: "이달의 이야기" }).then(() => true);
-  }
   const href = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = href;
-  link.download = file.name;
+  link.download = `이솔-이야기.${ext}`;
   document.body.appendChild(link);
   link.click();
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(href), 4000);
-  return Promise.resolve(false);
+  setTimeout(() => URL.revokeObjectURL(href), 15000);
 }
 
-export async function save(slides, dotnet) {
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function save(slides, dotnet, options) {
   if (!window.MediaRecorder) throw new Error("이 브라우저는 영상 저장을 지원하지 않아요.");
   const mime = mimeType();
   if (!mime) throw new Error("이 브라우저는 영상 저장을 지원하지 않아요.");
+  const list = slides || [];
+  if (!list.length) throw new Error("담을 내용이 없어요.");
+  const slideMs = Math.max(200, Number(options?.slideMs) || SLIDE_MS);
   const canvas = document.createElement("canvas");
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
-  const ctx = canvas.getContext("2d");
-  const stream = canvas.captureStream(30);
+  const ctx = canvas.getContext("2d", { alpha: false });
+  const stream = canvas.captureStream(0);
+  const track = stream.getVideoTracks()[0];
+  const frame = () => {
+    if (typeof track.requestFrame === "function") track.requestFrame();
+  };
   const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2_500_000 });
   const chunks = [];
   recorder.ondataavailable = (event) => {
     if (event.data && event.data.size) chunks.push(event.data);
   };
   const stopped = new Promise((resolve) => {
-    recorder.onstop = resolve;
+    recorder.onstop = () => resolve();
   });
+  await paint(ctx, list[0], 0);
+  frame();
   recorder.start(200);
-  const list = slides || [];
-  for (let i = 0; i < list.length; i++) {
-    await paint(ctx, list[i], i);
-    if (dotnet) await dotnet.invokeMethodAsync("OnVideoProgress", Math.round(((i + 1) / list.length) * 100));
-    await new Promise((resolve) => setTimeout(resolve, SLIDE_MS));
+  let raf = 0;
+  const pump = () => {
+    frame();
+    raf = requestAnimationFrame(pump);
+  };
+  raf = requestAnimationFrame(pump);
+  try {
+    for (let i = 0; i < list.length; i++) {
+      await paint(ctx, list[i], i);
+      frame();
+      if (dotnet) {
+        try { await dotnet.invokeMethodAsync("OnVideoProgress", i + 1, list.length); } catch { /* 진행 표시가 끊겨도 녹화는 이어 갑니다. */ }
+      }
+      const until = performance.now() + slideMs;
+      while (performance.now() < until) {
+        frame();
+        await wait(40);
+      }
+    }
+    const tail = performance.now() + 240;
+    while (performance.now() < tail) {
+      frame();
+      await wait(40);
+    }
+  } finally {
+    cancelAnimationFrame(raf);
   }
-  recorder.stop();
-  stream.getTracks().forEach((track) => track.stop());
+  if (typeof recorder.requestData === "function" && recorder.state === "recording") recorder.requestData();
+  if (recorder.state !== "inactive") recorder.stop();
   await stopped;
+  track.stop();
   const blob = new Blob(chunks, { type: mime });
-  const shared = await shareOrSave(blob);
-  return { mime, bytes: blob.size, shared };
+  download(blob);
+  return { mime, bytes: blob.size, shared: false };
 }

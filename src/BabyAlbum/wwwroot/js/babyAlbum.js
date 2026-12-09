@@ -33,6 +33,9 @@ window.babyAlbum = {
     const blob = new Blob([bytes], { type: type || "image/jpeg" });
     return URL.createObjectURL(blob);
   },
+  revokeUrl(url) {
+    if (url) URL.revokeObjectURL(url);
+  },
   saveBytes(bytes, filename, type) {
     const blob = new Blob([bytes], { type: type || "application/octet-stream" });
     const href = URL.createObjectURL(blob);
