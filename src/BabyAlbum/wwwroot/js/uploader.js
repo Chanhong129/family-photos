@@ -1,6 +1,7 @@
 import { readExifDateFromBuffer } from "./exif.js";
 
 const queue = new Map();
+let pending = null;
 let webp;
 
 function seoulDate(date) {
@@ -126,6 +127,24 @@ export function unbindDrop(el) {
   el.removeEventListener("dragleave", el._babyDrop.leave);
   el.removeEventListener("drop", el._babyDrop.drop);
   el._babyDrop = null;
+}
+
+export function takePending() {
+  const items = pending || [];
+  pending = null;
+  return items;
+}
+
+export function bindFab(input, dotnet) {
+  const onChange = async () => {
+    const files = Array.from(input.files || []);
+    input.value = "";
+    if (!files.length) return;
+    pending = await addFiles(files);
+    await dotnet.invokeMethodAsync("OnFabPicked");
+  };
+  input.addEventListener("change", onChange);
+  input._babyFab = onChange;
 }
 
 export function bindInput(input, dotnet) {

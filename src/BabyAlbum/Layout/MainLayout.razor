@@ -77,9 +77,10 @@
             </div>
         </nav>
     }
+    <input @ref="_fabInput" id="album-fab-input" class="sr-only" type="file" accept="image/*,.heic,.heif" multiple />
     @if (AlbumTab)
     {
-        <a class="fab" href="/upload" aria-label="사진 올리기"><Icon Name="plus" /></a>
+        <button type="button" class="fab" onclick="document.getElementById('album-fab-input').click()" aria-label="사진 올리기"><Icon Name="plus" /></button>
     }
 
     <PhotoViewer />
@@ -106,6 +107,9 @@
     private bool ShowAge => ShowTabs;
     private string Title => Settings.AppName;
 
+    private ElementReference _fabInput;
+    private IJSObjectReference? _uploader;
+    private bool _fabBound;
     private DotNetObjectReference<MainLayout>? _self;
     private bool _popBound;
 
@@ -123,6 +127,7 @@
         _popBound = true;
         _self = DotNetObjectReference.Create(this);
         await JS.InvokeVoidAsync("babyAlbum.bindPop");
+        await BindFab();
         if (Settings.Unlocked)
         {
             try
@@ -159,6 +164,18 @@
             StateHasChanged();
         });
     }
+
+    private async Task BindFab()
+    {
+        if (_fabBound) return;
+        _uploader ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/uploader.js");
+        _self ??= DotNetObjectReference.Create(this);
+        await _uploader.InvokeVoidAsync("bindFab", _fabInput, _self);
+        _fabBound = true;
+    }
+
+    [JSInvokable]
+    public void OnFabPicked() => Nav.NavigateTo("/upload");
 
     private void OpenDrawer() => _drawer = true;
 

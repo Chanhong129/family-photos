@@ -30,11 +30,12 @@
             <input type="date" value="@_date" @onchange="e => _date = e.Value?.ToString() ?? _date" />
             <label>메모</label>
             <input @bind="_memo" maxlength="200" />
-            @if (_editing is null)
+            <label>사진 또는 영상 하나</label>
+            <input @ref="_file" type="file" accept="image/*,video/*" />
+            <p class="hint">영상은 10초 안, 100MB 안이어야 해요. 길면 줄이거나 압축한 뒤 올려 주세요.</p>
+            @if (_editing is not null && _editingHasMedia)
             {
-                <label>사진 또는 영상 하나</label>
-                <input @ref="_file" type="file" accept="image/*,video/*" />
-                <p class="hint">영상은 10초 안, 100MB 안이어야 해요. 길면 줄이거나 압축한 뒤 올려 주세요.</p>
+                <label><input type="checkbox" @bind="_clearMedia" /> 파일 빼기</label>
             }
             <div class="row">
                 <button type="button" class="btn" @onclick="CloseForm">취소</button>
@@ -111,6 +112,8 @@
     private bool _form;
     private bool _busy;
     private string? _editing;
+    private bool _editingHasMedia;
+    private bool _clearMedia;
     private string? _openComments;
     private string _title = "";
     private string _date = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
@@ -132,6 +135,8 @@
     {
         _editing = null;
         _title = _memo = "";
+        _clearMedia = false;
+        _editingHasMedia = false;
         _date = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
         _form = true;
     }
@@ -142,6 +147,8 @@
         _title = item.Title;
         _date = item.HappenedOn;
         _memo = item.Memo ?? "";
+        _clearMedia = false;
+        _editingHasMedia = item.HasMedia || item.PhotoId is not null;
         _form = true;
     }
 
@@ -170,7 +177,24 @@
             }
             else
             {
-                await Api.SaveMilestoneAsync(new MilestoneDto { Id = _editing, Title = _title, HappenedOn = _date, Memo = _memo }, create: false);
+                _media ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/momentMedia.js");
+                var probe = await _media.InvokeAsync<Probe?>("probe", _file);
+                if (probe?.Error is not null)
+                {
+                    _error = probe.Error;
+                    return;
+                }
+                var edited = new MilestoneDto
+                {
+                    Id = _editing,
+                    Title = _title,
+                    HappenedOn = _date,
+                    Memo = _memo,
+                    MediaKind = _clearMedia ? null : probe?.Kind,
+                };
+                await Api.SaveMilestoneAsync(edited, create: false, clearMedia: _clearMedia && probe?.Kind is null);
+                if (probe?.Kind is not null)
+                    await _media.InvokeVoidAsync("upload", _file, Settings.ApiBase, Settings.SessionToken, Settings.DeviceId, _editing);
             }
             await Reload();
             _form = false;
