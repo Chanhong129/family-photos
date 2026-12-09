@@ -83,6 +83,19 @@ public class PhotoGroupTests
     }
 
     [Fact]
+    public void TheFirstGroupOnADayIsTheOneWithTheLatestPhoto()
+    {
+        var groups = PhotoGroups.Arrange(
+            new string?[] { "mom", "dad", "mom" },
+            ["엄마", "아빠", "엄마"],
+            ["2026-12-08", "2026-12-08", "2026-12-08"],
+            ["2026-12-08T09:00:00+09:00", "2026-12-08T18:00:00+09:00", "2026-12-08T12:00:00+09:00"],
+            ["g:mom:2026-12-08", "g:dad:2026-12-08", "g:mom:2026-12-08"]);
+        Assert.Equal(new[] { 1 }, groups[0]);
+        Assert.Equal(new[] { 0, 2 }, groups[1]);
+    }
+
+    [Fact]
     public void MigrationExpressionMatchesTheKey()
     {
         var member = "abc";

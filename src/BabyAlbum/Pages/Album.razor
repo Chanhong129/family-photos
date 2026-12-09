@@ -72,7 +72,7 @@
                             <button @key="iso"
                                     type="button"
                                     class="day @(today ? "today" : "") @(birth ? "birth" : "")"
-                                    @onclick="() => OpenDay(iso)"
+                                    @onclick="() => OpenDay(iso, info)"
                                     aria-label="@Aria(cell.Date, info, birth, moment)">
                                 @if (info?.ThumbPhotoId is not null)
                                 {
@@ -234,14 +234,15 @@
 
     private void ThisMonth() => Nav.NavigateTo($"/?month={_today:yyyy-MM}", replace: true);
 
-    private void OpenDay(string iso)
+    private void OpenDay(string iso, CalendarDayDto? info)
     {
         if (_suppressClick)
         {
             _suppressClick = false;
             return;
         }
-        Nav.NavigateTo($"/day/{iso}");
+        if (info is null || info.Count < 1) return;
+        Nav.NavigateTo($"/feed?date={Uri.EscapeDataString(iso)}");
     }
 
     private async Task Down(PointerEventArgs e)

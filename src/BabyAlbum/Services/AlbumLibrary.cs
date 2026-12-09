@@ -54,6 +54,34 @@ public sealed class AlbumLibrary
         }
     }
 
+    /// <summary>
+    /// 그 날짜의 묶음이 목록에 들어올 때까지 다음 페이지를 받습니다.
+    /// 피드에서 맨 위에 오는 묶음의 키를 돌려줍니다.
+    /// </summary>
+    public async Task<string?> EnsureDateAsync(string date)
+    {
+        var day = date.Trim();
+        for (var attempt = 0; attempt < 40; attempt++)
+        {
+            var key = FirstOnDate(day);
+            if (key is not null || !_browse.AlbumHasMore) return key;
+            if (_browse.Album.Count > 0 && string.CompareOrdinal(_browse.Album[^1].TakenDate, day) < 0) return null;
+            var before = _browse.Album.Count;
+            await LoadMoreAsync(24);
+            if (_browse.Album.Count == before) return FirstOnDate(day);
+        }
+        return FirstOnDate(day);
+    }
+
+    private string? FirstOnDate(string date)
+    {
+        foreach (var group in Groups())
+        {
+            if (group.Items.Count > 0 && group.Items[0].TakenDate == date) return group.Key;
+        }
+        return null;
+    }
+
     public List<AlbumGroup> Groups()
     {
         var items = _browse.Album;

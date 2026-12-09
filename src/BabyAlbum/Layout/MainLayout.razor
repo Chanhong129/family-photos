@@ -100,7 +100,7 @@
     private string Rel => "/" + Nav.ToBaseRelativePath(Nav.Uri).Trim('/');
     private bool ShowTabs => Rel is "/" or "/feed" or "/grid" || Rel.StartsWith("/?");
     private bool ShowBack => !ShowTabs;
-    private bool ShowUpload => ShowTabs || Rel.StartsWith("/day");
+    private bool ShowUpload => ShowTabs;
     private bool ShowAge => ShowTabs;
 
     private string Title => Rel switch
@@ -112,7 +112,6 @@
         "/growth" => "쑥쑥 성장일기",
         "/moments" => "첫 순간들",
         "/recap" => "이달의 이야기",
-        _ when Rel.StartsWith("/day") => "그날의 사진",
         _ => Settings.AppName,
     };
 
