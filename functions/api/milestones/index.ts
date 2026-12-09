@@ -73,7 +73,8 @@ export const onRequestPost = api(async ({ request, env }) => {
   const happenedOn = parseTakenDate(body.happenedOn);
   if (!title || !happenedOn) return json({ error: "이름과 날짜가 필요해요." }, 400);
   const photoId = body.photoId && isId(body.photoId) ? body.photoId : null;
-  const mediaKind = body.mediaKind === "video" || body.mediaKind === "photo" ? body.mediaKind : null;
+  if (body.mediaKind === "video") return json({ error: "영상은 올릴 수 없어요. 사진만 남겨 주세요." }, 415);
+  const mediaKind = body.mediaKind === "photo" ? "photo" : null;
   if (photoId && mediaKind) return json({ error: "사진과 영상은 하나만 넣을 수 있어요." }, 400);
   const now = new Date().toISOString();
   const id = crypto.randomUUID();

@@ -199,7 +199,11 @@
             {
                 var cursor = center.AddMonths(delta);
                 var month = await Api.GetMonthAsync(cursor.Year, cursor.Month);
-                foreach (var day in month.Days) _byDate[day.Date] = day;
+                foreach (var day in month.Days)
+                {
+                    day.ThumbPhotoId = CoverOf(day);
+                    _byDate[day.Date] = day;
+                }
             }
             var marks = await Api.GetMilestonesAsync(center.AddMonths(-1).ToString("yyyy-MM-dd"), center.AddMonths(2).ToString("yyyy-MM-dd"));
             _moments.Clear();
@@ -234,6 +238,22 @@
     }
 
     private void ThisMonth() => Nav.NavigateTo($"/?month={_today:yyyy-MM}", replace: true);
+
+    private static string? CoverOf(CalendarDayDto day)
+    {
+        if (day.Photos is not { Count: > 0 }) return day.ThumbPhotoId;
+        var ordered = day.Photos
+            .OrderByDescending(photo => photo.TakenAt ?? "")
+            .ThenByDescending(photo => photo.Id)
+            .ToList();
+        var cover = PhotoGroups.Cover(
+            ordered.Select(photo => photo.MemberId).ToList(),
+            ordered.Select(photo => photo.UploaderName).ToList(),
+            ordered.Select(_ => day.Date).ToList(),
+            ordered.Select(photo => photo.TakenAt).ToList(),
+            ordered.Select(photo => photo.BatchId).ToList());
+        return cover < 0 ? null : ordered[cover].Id;
+    }
 
     private void OpenDay(string iso, CalendarDayDto? info)
     {

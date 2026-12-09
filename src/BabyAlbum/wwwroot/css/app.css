@@ -210,24 +210,26 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
   top: 0;
   bottom: 0;
   left: 0;
-  width: min(320px, 86vw);
+  width: min(280px, 70vw);
   background: var(--bg-2);
-  padding: calc(24px + env(safe-area-inset-top)) 18px 24px;
+  padding: calc(16px + env(safe-area-inset-top)) 12px 16px;
   box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.2rem;
 }
-.drawer .brand { font-size: 1.7rem; }
-.drawer nav { display: grid; gap: 0.25rem; margin-top: 1rem; }
+.drawer .brand { font-size: 1.25rem; margin: 0; }
+.drawer-who { margin: 0.15rem 0 0; font-size: 0.85rem; }
+.drawer nav { display: grid; gap: 0.1rem; margin-top: 0.6rem; }
 .drawer a {
   display: flex;
   align-items: center;
-  gap: 0.7rem;
-  padding: 0.75rem 0.7rem;
-  border-radius: 12px;
+  gap: 0.5rem;
+  padding: 0.45rem 0.5rem;
+  border-radius: 10px;
   text-decoration: none;
   color: inherit;
+  font-size: 0.95rem;
 }
 .drawer a.active, .drawer a:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .drawer-foot { margin-top: auto; color: var(--muted); font-size: 0.85rem; }
@@ -713,6 +715,12 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
 .view-switch {
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem;
   width: 100%; margin: 0 0 0.7rem;
+  position: sticky;
+  top: calc(var(--top-h) + env(safe-area-inset-top));
+  z-index: 12;
+  background: var(--bg);
+  padding-top: 0.15rem;
+  padding-bottom: 0.15rem;
 }
 .main:has(.feed) .view-switch { padding: 0 16px 0.6rem; box-sizing: border-box; }
 .view-switch a {
@@ -728,6 +736,12 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
   border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
   backdrop-filter: blur(10px);
   box-shadow: 0 6px 16px rgba(40, 20, 10, 0.08);
+}
+html.dark .fab {
+  color: #fff8f4;
+  background: color-mix(in srgb, var(--accent) 78%, transparent);
+  border: 1px solid color-mix(in srgb, #fff8f4 55%, var(--accent));
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.45);
 }
 .record-tabs {
   display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem;
