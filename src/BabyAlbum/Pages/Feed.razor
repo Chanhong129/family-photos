@@ -25,7 +25,7 @@
     {
         var current = post;
         var photo = current.Items[IndexOf(current)];
-        <article @key="current.Key" class="card" data-group="@current.Key" data-count="@current.Items.Count">
+        <article @key="current.Key" class="card" data-group="@current.Key" data-date="@photo.TakenDate" data-count="@current.Items.Count">
             <header class="card-top">
                 <span class="avatar" aria-hidden="true">@Formatting.Initial(photo.UploaderName)</span>
                 <div>
@@ -64,6 +64,9 @@
     [SupplyParameterFromQuery(Name = "group")]
     public string? GroupQuery { get; set; }
 
+    [SupplyParameterFromQuery(Name = "date")]
+    public string? DateQuery { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         if (Library.Loaded) return;
@@ -87,6 +90,19 @@
             try
             {
                 await Library.EnsureGroupAsync(GroupQuery);
+                _error = null;
+            }
+            catch (ApiException ex)
+            {
+                _error = ex.Message;
+            }
+        }
+        else if (!string.IsNullOrEmpty(DateQuery))
+        {
+            _scroll = null;
+            try
+            {
+                _scrollGroup = await Library.EnsureDateAsync(DateQuery);
                 _error = null;
             }
             catch (ApiException ex)
