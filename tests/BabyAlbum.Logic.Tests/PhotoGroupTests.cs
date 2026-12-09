@@ -96,6 +96,20 @@ public class PhotoGroupTests
     }
 
     [Fact]
+    public void DayCoverIsTheFirstPhotoOfTheFirstFeedGroup()
+    {
+        var members = new string?[] { "mom", "mom", "papa" };
+        var names = new[] { "이솔맘", "이솔맘", "이솔파파" };
+        var dates = new[] { "2026-12-04", "2026-12-04", "2026-12-04" };
+        var times = new string?[] { "2026-12-04T05:29:09Z", "2026-12-04T05:28:52Z", "2026-12-04T03:00:00Z" };
+        var batches = new string?[] { "g:729fbf87:2026-12-04", "g:729fbf87:2026-12-04", "g:0ea4d84c:2026-12-04" };
+        var groups = PhotoGroups.Arrange(members, names, dates, times, batches);
+        Assert.Equal(new[] { 1, 0 }, groups[0]);
+        Assert.Equal(new[] { 2 }, groups[1]);
+        Assert.Equal(1, PhotoGroups.Cover(members, names, dates, times, batches));
+    }
+
+    [Fact]
     public void MigrationExpressionMatchesTheKey()
     {
         var member = "abc";

@@ -1,5 +1,4 @@
-const VIDEO_MAX = 100 * 1024 * 1024;
-const VIDEO_SECONDS = 10;
+const PHOTO_MAX = 15 * 1024 * 1024;
 
 function headers(token, device, type) {
   const result = { "X-Session-Token": token || "", "X-Device-Id": device || "" };
@@ -10,37 +9,16 @@ function headers(token, device, type) {
 export function probe(input) {
   const file = input?.files?.[0];
   if (!file) return Promise.resolve(null);
-  if (file.size > VIDEO_MAX) {
-    return Promise.resolve({
-      error: "영상이 100MB보다 커요. 더 짧게 줄이거나 압축한 뒤 올려 주세요.",
-    });
+  if (String(file.type || "").startsWith("video/") || /\.(mp4|webm|mov|m4v)$/i.test(file.name || "")) {
+    return Promise.resolve({ error: "영상은 올릴 수 없어요. 사진만 남겨 주세요." });
   }
-  if (!String(file.type || "").startsWith("video/")) {
-    return Promise.resolve({ kind: "photo", bytes: file.size, type: file.type || "image/jpeg" });
+  if (!String(file.type || "").startsWith("image/")) {
+    return Promise.resolve({ error: "사진은 JPEG, PNG, WebP 만 받을 수 있어요." });
   }
-  return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
-    const video = document.createElement("video");
-    video.preload = "metadata";
-    video.onloadedmetadata = () => {
-      const duration = video.duration;
-      URL.revokeObjectURL(url);
-      if (!Number.isFinite(duration)) {
-        resolve({ error: "영상 길이를 읽지 못했어요." });
-        return;
-      }
-      if (duration > VIDEO_SECONDS + 0.05) {
-        resolve({ error: "영상이 10초보다 길어요. 더 짧게 줄인 뒤 올려 주세요." });
-        return;
-      }
-      resolve({ kind: "video", duration, bytes: file.size, type: file.type || "video/mp4" });
-    };
-    video.onerror = () => {
-      URL.revokeObjectURL(url);
-      resolve({ error: "영상을 읽지 못했어요." });
-    };
-    video.src = url;
-  });
+  if (file.size > PHOTO_MAX) {
+    return Promise.resolve({ error: "사진이 너무 커요." });
+  }
+  return Promise.resolve({ kind: "photo", bytes: file.size, type: file.type || "image/jpeg" });
 }
 
 export async function poster(input) {

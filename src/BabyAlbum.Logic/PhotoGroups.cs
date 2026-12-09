@@ -43,4 +43,12 @@ public static class PhotoGroups
         }
         return result;
     }
+
+    /// <summary>그날 피드에서 맨 위에 오는 묶음의 첫 사진입니다.</summary>
+    public static int Cover(IReadOnlyList<string?> memberIds, IReadOnlyList<string> names, IReadOnlyList<string> takenDates, IReadOnlyList<string?> takenAt, IReadOnlyList<string?>? batchIds = null)
+    {
+        var groups = Arrange(memberIds, names, takenDates, takenAt, batchIds);
+        if (groups.Count == 0 || groups[0].Count == 0) return -1;
+        return groups[0][0];
+    }
 }

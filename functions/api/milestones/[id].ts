@@ -14,6 +14,7 @@ export const onRequestPatch = api(async ({ params, request, env }) => {
   } catch {
     return json({ error: "기록을 읽어내지 못했어요." }, 400);
   }
+  if (body.mediaKind === "video") return json({ error: "영상은 올릴 수 없어요. 사진만 남겨 주세요." }, 415);
   const title = clip(body.title, 40);
   const happenedOn = parseTakenDate(body.happenedOn);
   if (!title || !happenedOn) return json({ error: "이름과 날짜가 필요해요." }, 400);
@@ -33,7 +34,7 @@ export const onRequestPatch = api(async ({ params, request, env }) => {
     await env.DB.prepare(
       `UPDATE milestones SET photo_id = NULL, media_kind = NULL, media_key = NULL, poster_key = NULL, media_content_type = NULL, media_bytes = 0 WHERE id = ?`,
     ).bind(id).run();
-  } else if (body.mediaKind === "photo" || body.mediaKind === "video") {
+  } else if (body.mediaKind === "photo") {
     const files = await env.DB.prepare(`SELECT media_key, poster_key FROM milestones WHERE id = ?`)
       .bind(id)
       .first<{ media_key: string | null; poster_key: string | null }>();

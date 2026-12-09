@@ -30,9 +30,9 @@
             <input type="date" value="@_date" @onchange="e => _date = e.Value?.ToString() ?? _date" />
             <label>메모</label>
             <input @bind="_memo" maxlength="200" />
-            <label>사진 또는 영상 하나</label>
-            <input @ref="_file" type="file" accept="image/*,video/*" />
-            <p class="hint">영상은 10초 안, 100MB 안이어야 해요. 길면 줄이거나 압축한 뒤 올려 주세요.</p>
+            <label>사진 하나</label>
+            <input @ref="_file" type="file" accept="image/*" />
+            <p class="hint">사진은 한 장만 넣을 수 있어요. 영상은 올리지 않아요.</p>
             @if (_editing is not null && _editingHasMedia)
             {
                 <label><input type="checkbox" @bind="_clearMedia" /> 파일 빼기</label>

@@ -38,11 +38,21 @@ public sealed class PhotoPage
     public string? NextCursor { get; set; }
 }
 
+public sealed class CalendarPhotoDto
+{
+    public string Id { get; set; } = "";
+    public string? MemberId { get; set; }
+    public string UploaderName { get; set; } = "";
+    public string? TakenAt { get; set; }
+    public string? BatchId { get; set; }
+}
+
 public sealed class CalendarDayDto
 {
     public string Date { get; set; } = "";
     public int Count { get; set; }
     public string? ThumbPhotoId { get; set; }
+    public List<CalendarPhotoDto> Photos { get; set; } = [];
 }
 
 public sealed class CalendarMonthDto
