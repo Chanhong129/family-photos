@@ -6,7 +6,10 @@
         @foreach (var photo in Photos)
         {
             <div class="strip-slide">
-                <AuthImage PhotoId="@photo.Id" Variant="@Variant" Alt="@Alt(photo)" />
+                <div class="photo-frame">
+                    <AuthImage PhotoId="@photo.Id" Variant="@Variant" Alt="" Class="photo-bg" />
+                    <AuthImage PhotoId="@photo.Id" Variant="@Variant" Alt="@Alt(photo)" Class="photo-fg" />
+                </div>
             </div>
         }
     </div>

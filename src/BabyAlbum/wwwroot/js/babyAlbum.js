@@ -107,16 +107,27 @@ window.babyAlbum = {
     return window.scrollY || 0;
   },
   scrollToGroup(key) {
-    const go = () => {
-      const el = document.querySelector(`[data-group="${CSS.escape(key)}"]`);
-      if (!el) return;
-      const top = el.getBoundingClientRect().top + window.scrollY - 80;
-      window.scrollTo(0, Math.max(0, top));
+    const find = () => {
+      const nodes = document.querySelectorAll("[data-group]");
+      for (const node of nodes) {
+        if (node.getAttribute("data-group") === key) return node;
+      }
+      return null;
     };
-    go();
+    const go = () => {
+      const el = find();
+      if (!el) return false;
+      const bar = document.querySelector(".topbar");
+      const offset = bar ? bar.getBoundingClientRect().bottom : 0;
+      const top = el.getBoundingClientRect().top + window.scrollY - offset;
+      window.scrollTo(0, Math.max(0, top));
+      return true;
+    };
+    const found = go();
     requestAnimationFrame(go);
-    setTimeout(go, 350);
-    setTimeout(go, 900);
+    setTimeout(go, 60);
+    setTimeout(go, 320);
+    return found;
   },
   scrollToY(y) {
     const top = Number(y) || 0;

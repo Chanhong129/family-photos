@@ -9,17 +9,13 @@ public sealed class BrowseState
     public int Year { get; set; }
     public int Month { get; set; }
 
-    public bool FeedLoaded { get; set; }
-    public List<PhotoDto> FeedItems { get; } = [];
-    public string? FeedCursor { get; set; }
-    public bool FeedHasMore { get; set; } = true;
+    public bool AlbumLoaded { get; set; }
+    public List<PhotoDto> Album { get; } = [];
+    public string? AlbumCursor { get; set; }
+    public bool AlbumHasMore { get; set; } = true;
+
     public int FeedScroll { get; set; }
     public Dictionary<string, int> FeedCarousel { get; } = new();
-
-    public bool GridLoaded { get; set; }
-    public List<PhotoDto> GridItems { get; } = [];
-    public string? GridCursor { get; set; }
-    public bool GridHasMore { get; set; } = true;
     public int GridScroll { get; set; }
 
     private readonly Dictionary<string, PhotoDto> _photos = new(StringComparer.Ordinal);
@@ -62,22 +58,17 @@ public sealed class BrowseState
     public void Remove(string photoId)
     {
         _photos.Remove(photoId);
-        FeedItems.RemoveAll(item => item.Id == photoId);
-        GridItems.RemoveAll(item => item.Id == photoId);
+        Album.RemoveAll(item => item.Id == photoId);
     }
 
     public void ForgetLists()
     {
-        FeedLoaded = false;
-        FeedItems.Clear();
-        FeedCursor = null;
-        FeedHasMore = true;
+        AlbumLoaded = false;
+        Album.Clear();
+        AlbumCursor = null;
+        AlbumHasMore = true;
         FeedScroll = 0;
         FeedCarousel.Clear();
-        GridLoaded = false;
-        GridItems.Clear();
-        GridCursor = null;
-        GridHasMore = true;
         GridScroll = 0;
         _photos.Clear();
     }

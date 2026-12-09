@@ -1,8 +1,8 @@
 @page "/grid"
-@inject PhotoApi Api
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @inject BrowseState Browse
+@inject AlbumLibrary Library
 @implements IAsyncDisposable
 
 <PageTitle>격자</PageTitle>
@@ -12,7 +12,7 @@
     {
         <p class="error">@_error</p>
     }
-    @if (!_loading && _posts.Count == 0 && _error is null)
+    @if (!Library.Loading && _posts.Count == 0 && _error is null)
     {
         <div class="empty">
             <h1>아직 사진이 없어요</h1>
@@ -24,13 +24,13 @@
         {
             var current = post;
             var cover = Cover(current);
-            <button type="button" @onclick="() => Open(current)" aria-label="@Aria(current, cover)">
+            <button @key="current.Key" type="button" data-group="@current.Key" data-count="@current.Items.Count" @onclick="() => Open(current)" aria-label="@Aria(current, cover)">
                 <AuthImage PhotoId="@cover.Id" Variant="thumb" Alt="" />
                 <span class="stack-count"><Icon Name="layers" />@current.Items.Count</span>
             </button>
         }
     </div>
-    @if (_loading)
+    @if (Library.Loading)
     {
         <p class="muted center">불러오는 중…</p>
     }
@@ -38,29 +38,27 @@
 </section>
 
 @code {
-    private readonly List<PhotoDto> _items = [];
-    private readonly List<Post> _posts = [];
+    private readonly List<AlbumGroup> _posts = [];
     private ElementReference _sentinel;
     private DotNetObjectReference<Grid>? _self;
-    private string? _cursor;
-    private bool _hasMore = true;
-    private bool _loading;
     private bool _observing;
     private string? _error;
     private int? _scroll;
 
     protected override async Task OnInitializedAsync()
     {
-        if (Browse.GridLoaded)
+        try
         {
-            _items.AddRange(Browse.GridItems);
-            _cursor = Browse.GridCursor;
-            _hasMore = Browse.GridHasMore;
-            Rebuild();
-            _scroll = Browse.GridScroll;
-            return;
+            if (!Library.Loaded || (Library.Items.Count < 40 && Library.HasMore))
+                await Library.LoadMoreAsync(40);
+            _error = null;
         }
-        await LoadMore();
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        Rebuild();
+        _scroll = Browse.GridScroll;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -71,7 +69,7 @@
             _scroll = null;
             await JS.InvokeVoidAsync("babyAlbum.scrollToY", y);
         }
-        if (_observing || !_hasMore) return;
+        if (_observing || !Library.HasMore) return;
         _self ??= DotNetObjectReference.Create(this);
         await JS.InvokeVoidAsync("babyAlbum.observeSentinel", _sentinel, _self);
         _observing = true;
@@ -82,59 +80,30 @@
 
     private async Task LoadMore()
     {
-        if (_loading || !_hasMore) return;
-        _loading = true;
+        if (Library.Loading || !Library.HasMore) return;
         try
         {
-            var page = await Api.ListAsync(null, _cursor, 40, "desc", "uploaded");
-            foreach (var photo in page.Items) _items.Add(Browse.Adopt(photo));
-            _cursor = page.NextCursor;
-            _hasMore = page.NextCursor is not null;
-            Rebuild();
+            await Library.LoadMoreAsync(40);
             _error = null;
         }
         catch (ApiException ex)
         {
             _error = ex.Message;
-            _hasMore = false;
         }
-        finally
-        {
-            _loading = false;
-            RememberGrid();
-        }
-    }
-
-    private void RememberGrid()
-    {
-        Browse.GridItems.Clear();
-        Browse.GridItems.AddRange(_items);
-        Browse.GridCursor = _cursor;
-        Browse.GridHasMore = _hasMore;
-        Browse.GridLoaded = true;
+        Rebuild();
     }
 
     private void Rebuild()
     {
-        var groups = PhotoGroups.Arrange(
-            _items.Select(item => item.MemberId).ToList(),
-            _items.Select(item => item.UploaderName).ToList(),
-            _items.Select(item => item.TakenDate).ToList(),
-            _items.Select(item => item.TakenAt).ToList());
         _posts.Clear();
-        foreach (var group in groups)
-        {
-            var photos = group.Select(index => _items[index]).ToList();
-            var key = PhotoGroups.Key(photos[0].MemberId, photos[0].UploaderName, photos[0].TakenDate);
-            _posts.Add(new Post(key, photos));
-        }
+        _posts.AddRange(Library.Groups());
     }
 
-    private static PhotoDto Cover(Post post) => post.Items[0];
+    private static PhotoDto Cover(AlbumGroup post) => post.Items[0];
 
-    private void Open(Post post) => Nav.NavigateTo($"/feed?group={Uri.EscapeDataString(post.Key)}");
+    private void Open(AlbumGroup post) => Nav.NavigateTo($"/feed?group={Uri.EscapeDataString(post.Key)}");
 
-    private static string Aria(Post post, PhotoDto cover)
+    private static string Aria(AlbumGroup post, PhotoDto cover)
     {
         var text = $"{cover.UploaderName}, {Formatting.DayHeading(cover.TakenDate)}";
         if (post.Items.Count > 1) text += $", {post.Items.Count}장";
@@ -146,12 +115,9 @@
         try
         {
             Browse.GridScroll = (int)Math.Round(await JS.InvokeAsync<double>("babyAlbum.storedScroll", "grid"));
-            RememberGrid();
             await JS.InvokeVoidAsync("babyAlbum.unobserve", _sentinel);
         }
         catch (Exception ex) when (ex is JSDisconnectedException or JSException) { }
         _self?.Dispose();
     }
-
-    private sealed record Post(string Key, List<PhotoDto> Items);
 }
