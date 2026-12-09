@@ -19,18 +19,32 @@
         <GrowthChart @key="_metric" Table="_table" Entries="_items" Birth="@Settings.BirthDate" Metric="@_metric" />
     }
     <h2>기록</h2>
-    <ul class="timeline plain growth-timeline">
+    <ul class="timeline growth-timeline">
         @foreach (var entry in _items.OrderByDescending(item => item.MeasuredOn))
         {
+            var rows = Rows(entry);
             <li>
-                <div>
+                <div class="growth-head">
                     <strong>@Formatting.DayHeading(entry.MeasuredOn)</strong>
-                    <p>@Describe(entry)</p>
-                    <p class="muted">@Change(entry)</p>
+                    @if (!string.IsNullOrWhiteSpace(entry.Memo))
+                    {
+                        <span class="age-tag">@entry.Memo</span>
+                    }
+                    @if (Settings.IsAdmin)
+                    {
+                        <button type="button" class="icon-btn tiny" @onclick="() => Edit(entry)" aria-label="고치기"><Icon Name="pencil" /></button>
+                    }
                 </div>
-                @if (Settings.IsAdmin)
+                @if (rows.Count > 0)
                 {
-                    <button type="button" class="icon-btn tiny" @onclick="() => Edit(entry)" aria-label="고치기"><Icon Name="pencil" /></button>
+                    <div class="measure-grid">
+                        @foreach (var row in rows)
+                        {
+                            <span>@row.Label</span>
+                            <span class="val">@row.Value</span>
+                            <span class="delta">@row.Delta</span>
+                        }
+                    </div>
                 }
             </li>
         }
@@ -86,37 +100,31 @@
         }
     }
 
-    private string Change(GrowthEntry entry)
+    private List<MeasureRow> Rows(GrowthEntry entry)
     {
         var earlier = _items
             .Where(item => string.CompareOrdinal(item.MeasuredOn, entry.MeasuredOn) < 0)
             .OrderByDescending(item => item.MeasuredOn)
             .FirstOrDefault();
-        if (earlier is null) return "첫 기록";
-        var bits = new List<string>();
-        AddChange(bits, "키", entry.HeightCm, earlier.HeightCm, "cm");
-        AddChange(bits, "몸무게", entry.WeightKg, earlier.WeightKg, "kg");
-        AddChange(bits, "머리", entry.HeadCm, earlier.HeadCm, "cm");
-        return bits.Count == 0 ? "비교할 숫자가 없어요" : string.Join(" · ", bits);
+        var rows = new List<MeasureRow>();
+        AddRow(rows, "키", entry.HeightCm, earlier?.HeightCm, "cm", earlier is null);
+        AddRow(rows, "몸무게", entry.WeightKg, earlier?.WeightKg, "kg", earlier is null);
+        AddRow(rows, "머리", entry.HeadCm, earlier?.HeadCm, "cm", earlier is null);
+        if (earlier is null && rows.Count > 0)
+            rows[0] = rows[0] with { Delta = "첫 기록" };
+        return rows;
     }
 
-    private static void AddChange(List<string> bits, string name, double? now, double? before, string unit)
+    private static void AddRow(List<MeasureRow> rows, string label, double? now, double? before, string unit, bool first)
     {
-        if (now is null || before is null) return;
-        var delta = now.Value - before.Value;
-        var sign = delta > 0 ? "+" : "";
-        bits.Add($"{name} {sign}{delta:0.#}{unit}");
+        if (now is null) return;
+        var delta = "";
+        if (!first && before is not null)
+            delta = (now.Value - before.Value).ToString("+0.#;-0.#;0") + unit;
+        rows.Add(new MeasureRow(label, $"{now:0.#}{unit}", delta));
     }
 
-    private static string Describe(GrowthEntry entry)
-    {
-        var bits = new List<string>();
-        if (entry.HeightCm is not null) bits.Add($"키 {entry.HeightCm:0.#}cm");
-        if (entry.WeightKg is not null) bits.Add($"몸무게 {entry.WeightKg:0.#}kg");
-        if (entry.HeadCm is not null) bits.Add($"머리 {entry.HeadCm:0.#}cm");
-        if (!string.IsNullOrWhiteSpace(entry.Memo)) bits.Add(entry.Memo!);
-        return string.Join(" · ", bits);
-    }
+    private sealed record MeasureRow(string Label, string Value, string Delta);
 
     private void Edit(GrowthEntry entry)
     {
