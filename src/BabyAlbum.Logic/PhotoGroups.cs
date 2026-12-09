@@ -1,0 +1,38 @@
+namespace BabyAlbum.Logic;
+
+public static class PhotoGroups
+{
+    public static string Key(string? memberId, string? uploaderName, string? takenDate)
+    {
+        var who = string.IsNullOrWhiteSpace(memberId) ? (uploaderName ?? "").Trim() : memberId.Trim();
+        var day = (takenDate ?? "").Trim();
+        return $"g:{who}:{day}";
+    }
+
+    /// <summary>
+    /// 올린 사람(구성원 번호, 없으면 이름)과 찍은 날짜가 같으면 한 묶음입니다.
+    /// 묶음은 날짜가 최근인 것부터이고, 묶음 안은 찍은 시각 순입니다.
+    /// </summary>
+    public static List<List<int>> Arrange(IReadOnlyList<string?> memberIds, IReadOnlyList<string> names, IReadOnlyList<string> takenDates, IReadOnlyList<string?> takenAt)
+    {
+        var count = memberIds.Count;
+        var order = Enumerable.Range(0, count)
+            .OrderByDescending(i => takenDates[i])
+            .ThenByDescending(i => takenAt[i] ?? "")
+            .ToList();
+        var keys = order.Select(i => Key(memberIds[i], names[i], takenDates[i])).ToList();
+        var orderedNames = order.Select(i => names[i]).ToList();
+        var times = order.Select(_ => DateTimeOffset.UnixEpoch).ToList();
+        var grouped = FeedBatches.Group(keys, orderedNames, times);
+        var result = new List<List<int>>();
+        foreach (var group in grouped)
+        {
+            var original = group.Select(index => order[index])
+                .OrderBy(index => takenAt[index] ?? "")
+                .ThenBy(index => takenDates[index])
+                .ToList();
+            result.Add(original);
+        }
+        return result;
+    }
+}

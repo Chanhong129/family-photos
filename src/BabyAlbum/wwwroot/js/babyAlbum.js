@@ -93,6 +93,31 @@ window.babyAlbum = {
   readScroll() {
     return window.scrollY || 0;
   },
+  trackScroll() {
+    if (window.__babyScroll) return;
+    window.__babyScroll = { grid: 0, feed: 0 };
+    window.addEventListener("scroll", () => {
+      const key = location.pathname === "/grid" ? "grid" : location.pathname === "/feed" ? "feed" : "";
+      if (key) window.__babyScroll[key] = window.scrollY || 0;
+    }, { passive: true });
+  },
+  storedScroll(key) {
+    const box = window.__babyScroll;
+    if (box && typeof box[key] === "number") return box[key];
+    return window.scrollY || 0;
+  },
+  scrollToGroup(key) {
+    const go = () => {
+      const el = document.querySelector(`[data-group="${CSS.escape(key)}"]`);
+      if (!el) return;
+      const top = el.getBoundingClientRect().top + window.scrollY - 80;
+      window.scrollTo(0, Math.max(0, top));
+    };
+    go();
+    requestAnimationFrame(go);
+    setTimeout(go, 350);
+    setTimeout(go, 900);
+  },
   scrollToY(y) {
     const top = Number(y) || 0;
     requestAnimationFrame(() => {

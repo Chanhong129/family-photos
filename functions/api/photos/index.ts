@@ -67,7 +67,6 @@ export const onRequestPost = api(async ({ request, env }) => {
   if (!displayTypes.has(displayType) || !displayTypes.has(thumbType)) {
     return json({ error: "표시용 사진은 JPEG, PNG, WebP 만 받을 수 있어요." }, 400);
   }
-  const batchId = isId(String(meta.batchId ?? "")) ? String(meta.batchId) : null;
   let originalType: string | null = null;
   if (meta.originalContentType) {
     originalType = meta.originalContentType.toLowerCase();
@@ -78,6 +77,7 @@ export const onRequestPost = api(async ({ request, env }) => {
 
   const who = await requireActor(env, request);
   if (who instanceof Response) return who;
+  const batchId = groupKey(who.id, who.name, takenDate);
   await cleanupStalePending(env);
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
@@ -106,6 +106,11 @@ export const onRequestPost = api(async ({ request, env }) => {
 
   return json({ id }, 201);
 });
+
+function groupKey(memberId: string, name: string, takenDate: string): string {
+  const who = memberId.trim() || name.trim();
+  return `g:${who}:${takenDate.trim()}`;
+}
 
 function numberOrNull(value: unknown): number | null {
   if (value === null || value === undefined || value === "") return null;

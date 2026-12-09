@@ -24,7 +24,7 @@
     {
         var current = post;
         var photo = current.Items[IndexOf(current)];
-        <article class="card">
+        <article class="card" data-group="@current.Key">
             <header class="card-top">
                 <span class="avatar" aria-hidden="true">@Formatting.Initial(photo.UploaderName)</span>
                 <div>
@@ -61,6 +61,15 @@
     private string? _heartPost;
     private int _burst;
     private int? _scroll;
+    private string? _scrollGroup;
+
+    [SupplyParameterFromQuery(Name = "group")]
+    public string? GroupQuery { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (!string.IsNullOrEmpty(GroupQuery)) _scrollGroup = GroupQuery;
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -79,10 +88,17 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        await JS.InvokeVoidAsync("babyAlbum.trackScroll");
         if (_scroll is int y)
         {
             _scroll = null;
             await JS.InvokeVoidAsync("babyAlbum.scrollToY", y);
+        }
+        if (_scrollGroup is not null && _posts.Count > 0)
+        {
+            var key = _scrollGroup;
+            _scrollGroup = null;
+            await JS.InvokeVoidAsync("babyAlbum.scrollToGroup", key);
         }
         if (_observing || !_hasMore) return;
         _self ??= DotNetObjectReference.Create(this);
@@ -136,13 +152,16 @@
 
     private void Rebuild()
     {
-        var times = _items.Select(item => DateTimeOffset.TryParse(item.UploadedAt, out var t) ? t : DateTimeOffset.UnixEpoch).ToList();
-        var groups = FeedBatches.Group(_items.Select(item => item.BatchId).ToList(), _items.Select(item => item.UploaderName).ToList(), times);
+        var groups = PhotoGroups.Arrange(
+            _items.Select(item => item.MemberId).ToList(),
+            _items.Select(item => item.UploaderName).ToList(),
+            _items.Select(item => item.TakenDate).ToList(),
+            _items.Select(item => item.TakenAt).ToList());
         _posts.Clear();
         foreach (var group in groups)
         {
             var photos = group.Select(index => _items[index]).ToList();
-            var key = photos[0].BatchId ?? photos[0].Id;
+            var key = PhotoGroups.Key(photos[0].MemberId, photos[0].UploaderName, photos[0].TakenDate);
             _posts.Add(new Post(key, photos));
             _index.TryAdd(key, 0);
         }
@@ -182,6 +201,7 @@
 
     private void RemovePhoto(PhotoDto photo)
     {
+        Browse.Remove(photo.Id);
         _items.Remove(photo);
         Rebuild();
         RememberFeed();
@@ -191,7 +211,7 @@
     {
         try
         {
-            Browse.FeedScroll = (int)Math.Round(await JS.InvokeAsync<double>("babyAlbum.readScroll"));
+            Browse.FeedScroll = (int)Math.Round(await JS.InvokeAsync<double>("babyAlbum.storedScroll", "feed"));
             RememberFeed();
             await JS.InvokeVoidAsync("babyAlbum.unobserve", _sentinel);
         }

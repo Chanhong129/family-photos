@@ -3,6 +3,7 @@
 @inject LocalSettings Settings
 @inject NavigationManager Nav
 @inject IJSRuntime JS
+@inject ImageCache Images
 @implements IDisposable
 
 <PageTitle>이달의 이야기</PageTitle>
@@ -21,6 +22,11 @@
         <label>끝</label>
         <input type="date" value="@_to" @onchange="EndChanged" />
         <button type="button" class="btn primary" @onclick="Play">이야기 보기</button>
+        <button type="button" class="btn" @onclick="SaveVideo" disabled="@_exporting">@(_exporting ? $"영상 만드는 중 {_exportPercent}%" : "영상으로 저장")</button>
+        @if (_exportNote is not null)
+        {
+            <p class="hint">@_exportNote</p>
+        }
     </section>
 }
 else if (_slide is not null)
@@ -143,9 +149,70 @@ else if (_slide is not null)
         _preset = "";
     }
 
+    private bool _exporting;
+    private int _exportPercent;
+    private string? _exportNote;
+    private DotNetObjectReference<Recap>? _video;
+
     private async Task Play()
     {
-        if (!DateOnly.TryParse(_from, out var start) || !DateOnly.TryParse(_to, out var end)) return;
+        if (!await Prepare()) return;
+        _playing = true;
+        _cts.Cancel();
+        _cts = new CancellationTokenSource();
+        _ = Run(_cts.Token);
+    }
+
+    private async Task SaveVideo()
+    {
+        if (_exporting) return;
+        _exporting = true;
+        _exportPercent = 0;
+        _exportNote = "영상을 만들고 있어요. 사진이 많으면 잠시 걸려요.";
+        try
+        {
+            if (!await Prepare())
+            {
+                _exportNote = "이 기간에 담을 내용이 없어요.";
+                return;
+            }
+            var frames = new List<VideoFrame>();
+            foreach (var slide in _slides)
+            {
+                var urls = new List<string>();
+                var variant = slide.Kind == "collage" ? "thumb" : "display";
+                foreach (var photo in slide.Photos)
+                {
+                    var url = await Images.GetUrlAsync(photo.Id, variant);
+                    if (!string.IsNullOrEmpty(url)) urls.Add(url);
+                }
+                frames.Add(new VideoFrame(slide.Kind, slide.Title, slide.Eyebrow, slide.Body, slide.Number, urls));
+            }
+            _video ??= DotNetObjectReference.Create(this);
+            var mod = await JS.InvokeAsync<IJSObjectReference>("import", "./js/recapVideo.js");
+            var result = await mod.InvokeAsync<VideoResult>("save", frames, _video);
+            _exportNote = result.Shared ? "공유 창을 열었어요." : $"영상을 저장했어요. ({result.Mime}, {result.Bytes / 1024}KB)";
+        }
+        catch (Exception ex)
+        {
+            _exportNote = string.IsNullOrWhiteSpace(ex.Message) ? "영상을 만들지 못했어요." : ex.Message;
+        }
+        finally
+        {
+            _exporting = false;
+        }
+    }
+
+    [JSInvokable]
+    public Task OnVideoProgress(int percent)
+    {
+        _exportPercent = percent;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<bool> Prepare()
+    {
+        if (!DateOnly.TryParse(_from, out var start) || !DateOnly.TryParse(_to, out var end)) return false;
         if (end < start) (start, end) = (end, start);
         _from = start.ToString("yyyy-MM-dd");
         _to = end.ToString("yyyy-MM-dd");
@@ -189,10 +256,7 @@ else if (_slide is not null)
         var indexes = RecapSelection.Pick(_photos.Count, priority);
         var chosen = indexes.Select(index => _photos[index]).ToList();
         BuildSlides(chosen, milestones, growth);
-        _playing = true;
-        _cts.Cancel();
-        _cts = new CancellationTokenSource();
-        _ = Run(_cts.Token);
+        return _slides.Count > 0;
     }
 
     private void BuildSlides(List<PhotoDto> photos, List<MilestoneDto> milestones, List<GrowthEntry> growth)
@@ -414,7 +478,38 @@ else if (_slide is not null)
     private static string Pretty(string iso) =>
         DateOnly.TryParse(iso, out var day) ? $"{day.Year}년 {day.Month}월 {day.Day}일" : iso;
 
-    public void Dispose() => _cts.Cancel();
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _video?.Dispose();
+    }
+
+    private sealed class VideoFrame
+    {
+        public VideoFrame(string kind, string title, string? eyebrow, string? body, int? number, List<string> urls)
+        {
+            Kind = kind;
+            Title = title;
+            Eyebrow = eyebrow;
+            Body = body;
+            Number = number;
+            Urls = urls;
+        }
+
+        public string Kind { get; }
+        public string Title { get; }
+        public string? Eyebrow { get; }
+        public string? Body { get; }
+        public int? Number { get; }
+        public List<string> Urls { get; }
+    }
+
+    private sealed class VideoResult
+    {
+        public string Mime { get; set; } = "";
+        public int Bytes { get; set; }
+        public bool Shared { get; set; }
+    }
 
     private sealed class Box
     {
