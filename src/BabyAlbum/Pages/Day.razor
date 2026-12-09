@@ -92,12 +92,13 @@
             _items.Select(item => item.MemberId).ToList(),
             _items.Select(item => item.UploaderName).ToList(),
             _items.Select(item => item.TakenDate).ToList(),
-            _items.Select(item => item.TakenAt).ToList());
+            _items.Select(item => item.TakenAt).ToList(),
+            _items.Select(item => item.BatchId).ToList());
         _posts.Clear();
         foreach (var group in groups)
         {
             var photos = group.Select(index => _items[index]).ToList();
-            var key = PhotoGroups.Key(photos[0].MemberId, photos[0].UploaderName, photos[0].TakenDate);
+            var key = PhotoGroups.GroupKey(photos[0].BatchId, photos[0].MemberId, photos[0].UploaderName, photos[0].TakenDate);
             _posts.Add(new Post(key, photos));
             _index.TryAdd(key, 0);
         }

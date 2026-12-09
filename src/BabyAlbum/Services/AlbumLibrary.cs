@@ -61,13 +61,14 @@ public sealed class AlbumLibrary
             items.Select(item => item.MemberId).ToList(),
             items.Select(item => item.UploaderName).ToList(),
             items.Select(item => item.TakenDate).ToList(),
-            items.Select(item => item.TakenAt).ToList());
+            items.Select(item => item.TakenAt).ToList(),
+            items.Select(item => item.BatchId).ToList());
         var groups = new List<AlbumGroup>(arranged.Count);
         foreach (var indexes in arranged)
         {
             var photos = indexes.Select(index => items[index]).ToList();
             var first = photos[0];
-            groups.Add(new AlbumGroup(PhotoGroups.Key(first.MemberId, first.UploaderName, first.TakenDate), photos));
+            groups.Add(new AlbumGroup(PhotoGroups.GroupKey(first.BatchId, first.MemberId, first.UploaderName, first.TakenDate), photos));
         }
         return groups;
     }

@@ -48,6 +48,41 @@ public class PhotoGroupTests
     }
 
     [Fact]
+    public void StoredBatchIdIsTheGroupSoAnUnmatchedNameStaysSeparate()
+    {
+        var dates = new[] { "2026-08-14", "2026-08-14" };
+        var times = new string?[] { "2026-08-14T09:00:00+09:00", "2026-08-14T11:00:00+09:00" };
+        var split = PhotoGroups.Arrange(
+            new string?[] { null, "mom-id" },
+            ["엄마", "엄마"],
+            dates,
+            times,
+            ["g:엄마:2026-08-14", "g:mom-id:2026-08-14"]);
+        Assert.Equal(2, split.Count);
+        Assert.Equal("g:엄마:2026-08-14", PhotoGroups.GroupKey("g:엄마:2026-08-14", null, "엄마", "2026-08-14"));
+
+        var merged = PhotoGroups.Arrange(
+            new string?[] { "mom-id", "mom-id" },
+            ["엄마", "엄마"],
+            dates,
+            times,
+            ["g:mom-id:2026-08-14", "g:mom-id:2026-08-14"]);
+        Assert.Single(merged);
+        Assert.Equal(new[] { 0, 1 }, merged[0]);
+
+        var dad = PhotoGroups.Arrange(
+            new string?[] { null, "other-id" },
+            ["아빠", "아빠"],
+            dates,
+            times,
+            ["g:아빠:2026-08-14", "g:other-id:2026-08-14"]);
+        Assert.Equal(2, dad.Count);
+        Assert.Equal("g:아빠:2026-08-14", PhotoGroups.GroupKey(" g:아빠:2026-08-14 ", null, "아빠", "2026-08-14"));
+        Assert.Equal("g:아빠:2026-08-14", PhotoGroups.GroupKey(null, null, "아빠", "2026-08-14"));
+        Assert.NotEqual(PhotoGroups.GroupKey(null, null, "아빠", "2026-08-14"), PhotoGroups.Key("mom-id", "엄마", "2026-08-14"));
+    }
+
+    [Fact]
     public void MigrationExpressionMatchesTheKey()
     {
         var member = "abc";

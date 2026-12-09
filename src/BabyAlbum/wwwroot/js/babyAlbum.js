@@ -117,30 +117,16 @@ window.babyAlbum = {
     const go = () => {
       const el = find();
       if (!el) return false;
-      document.querySelectorAll(".group-focus").forEach((node) => {
-        if (node !== el) node.classList.remove("group-focus");
-      });
-      el.classList.add("group-focus");
-      const top = el.getBoundingClientRect().top + window.scrollY - 72;
+      const bar = document.querySelector(".topbar");
+      const offset = bar ? bar.getBoundingClientRect().bottom : 0;
+      const top = el.getBoundingClientRect().top + window.scrollY - offset;
       window.scrollTo(0, Math.max(0, top));
-      clearTimeout(window.__babyFocusTimer);
-      window.__babyFocusTimer = setTimeout(() => el.classList.remove("group-focus"), 2200);
       return true;
     };
     const found = go();
     requestAnimationFrame(go);
-    let follow = true;
-    const stopFollow = () => { follow = false; };
-    window.addEventListener("wheel", stopFollow, { passive: true });
-    window.addEventListener("touchstart", stopFollow, { passive: true });
-    const watch = new ResizeObserver(() => { if (follow) go(); });
-    watch.observe(document.body);
-    window.setTimeout(() => {
-      follow = false;
-      watch.disconnect();
-      window.removeEventListener("wheel", stopFollow);
-      window.removeEventListener("touchstart", stopFollow);
-    }, 2500);
+    setTimeout(go, 60);
+    setTimeout(go, 320);
     return found;
   },
   scrollToY(y) {

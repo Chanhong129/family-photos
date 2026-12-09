@@ -9,18 +9,26 @@ public static class PhotoGroups
         return $"g:{who}:{day}";
     }
 
+    /// <summary>서버가 저장한 batch_id 가 있으면 그 문자열을 그대로 묶음 키로 씁니다.</summary>
+    public static string GroupKey(string? batchId, string? memberId, string? uploaderName, string? takenDate)
+    {
+        if (!string.IsNullOrWhiteSpace(batchId)) return batchId.Trim();
+        return Key(memberId, uploaderName, takenDate);
+    }
+
     /// <summary>
     /// 올린 사람(구성원 번호, 없으면 이름)과 찍은 날짜가 같으면 한 묶음입니다.
+    /// 서버 묶음 키가 있으면 그 키를 우선합니다.
     /// 묶음은 날짜가 최근인 것부터이고, 묶음 안은 찍은 시각 순입니다.
     /// </summary>
-    public static List<List<int>> Arrange(IReadOnlyList<string?> memberIds, IReadOnlyList<string> names, IReadOnlyList<string> takenDates, IReadOnlyList<string?> takenAt)
+    public static List<List<int>> Arrange(IReadOnlyList<string?> memberIds, IReadOnlyList<string> names, IReadOnlyList<string> takenDates, IReadOnlyList<string?> takenAt, IReadOnlyList<string?>? batchIds = null)
     {
         var count = memberIds.Count;
         var order = Enumerable.Range(0, count)
             .OrderByDescending(i => takenDates[i])
             .ThenByDescending(i => takenAt[i] ?? "")
             .ToList();
-        var keys = order.Select(i => Key(memberIds[i], names[i], takenDates[i])).ToList();
+        var keys = order.Select(i => GroupKey(batchIds is null ? null : batchIds[i], memberIds[i], names[i], takenDates[i])).ToList();
         var orderedNames = order.Select(i => names[i]).ToList();
         var times = order.Select(_ => DateTimeOffset.UnixEpoch).ToList();
         var grouped = FeedBatches.Group(keys, orderedNames, times);
