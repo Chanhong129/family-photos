@@ -97,6 +97,8 @@
         _self ??= DotNetObjectReference.Create(this);
         await _mod.InvokeVoidAsync("bindDrop", _drop, _self);
         await _mod.InvokeVoidAsync("bindInput", _input, _self);
+        var pending = await _mod.InvokeAsync<JsFileItem[]>("takePending");
+        if (pending is { Length: > 0 }) await OnFilesAdded(pending);
         _bound = true;
     }
 

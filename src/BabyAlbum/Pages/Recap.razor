@@ -3,7 +3,6 @@
 @inject LocalSettings Settings
 @inject NavigationManager Nav
 @inject IJSRuntime JS
-@inject ImageCache Images
 @implements IDisposable
 
 <PageTitle>이달의 이야기</PageTitle>
@@ -37,21 +36,12 @@ else if (_slide is not null)
         <button type="button" class="icon-btn light story-x" @onclick="Close" @onpointerdown:stopPropagation="true" aria-label="닫기"><Icon Name="close" /></button>
         <div class="story-tools" @onpointerdown:stopPropagation="true" @onpointerup:stopPropagation="true">
             <button type="button" class="story-tool" @onclick="() => _range = !_range">기간</button>
-            <button type="button" class="story-tool" @onclick="SaveVideo" disabled="@_exporting">@(_exporting ? $"{_exportIndex}/{_exportTotal}" : "영상")</button>
         </div>
         @if (_range)
         {
             <div class="story-range" @onpointerdown:stopPropagation="true" @onpointerup:stopPropagation="true">
                 @PeriodPicker
                 <button type="button" class="btn small" @onclick="Replay">이 기간으로 보기</button>
-                @if (_exporting)
-                {
-                    <p class="hint">영상을 만드는 동안 이 화면을 닫지 마세요.</p>
-                }
-                @if (_exportNote is not null)
-                {
-                    <p class="hint">@_exportNote</p>
-                }
             </div>
         }
         <div class="story-card kind-@_slide.Kind" @key="_frame">
@@ -179,12 +169,6 @@ else if (_slide is not null)
         _preset = "";
     }
 
-    private bool _exporting;
-    private int _exportIndex;
-    private int _exportTotal;
-    private string? _exportNote;
-    private DotNetObjectReference<Recap>? _video;
-
     private async Task Play()
     {
         if (!await Prepare()) return;
@@ -192,58 +176,6 @@ else if (_slide is not null)
         _cts.Cancel();
         _cts = new CancellationTokenSource();
         _ = Run(_cts.Token);
-    }
-
-    private async Task SaveVideo()
-    {
-        if (_exporting) return;
-        _paused = true;
-        _exporting = true;
-        _exportIndex = 0;
-        _exportTotal = 0;
-        _exportNote = null;
-        _range = true;
-        try
-        {
-            if (_slides.Count == 0 && !await Prepare())
-            {
-                _exportNote = "이 기간에 담을 내용이 없어요.";
-                return;
-            }
-            var frames = new List<VideoFrame>();
-            foreach (var slide in _slides)
-            {
-                var urls = new List<string>();
-                var variant = slide.Kind == "collage" ? "thumb" : "display";
-                foreach (var photo in slide.Photos)
-                {
-                    var url = await Images.GetUrlAsync(photo.Id, variant);
-                    if (!string.IsNullOrEmpty(url)) urls.Add(url);
-                }
-                frames.Add(new VideoFrame(slide.Kind, slide.Title, slide.Eyebrow, slide.Body, slide.Number, urls));
-            }
-            _video ??= DotNetObjectReference.Create(this);
-            var mod = await JS.InvokeAsync<IJSObjectReference>("import", "./js/recapVideo.js");
-            var result = await mod.InvokeAsync<VideoResult>("save", frames, _video);
-            _exportNote = $"영상을 저장했어요. ({result.Mime}, {Math.Max(1, result.Bytes / 1024)}KB)";
-        }
-        catch (Exception ex)
-        {
-            _exportNote = string.IsNullOrWhiteSpace(ex.Message) ? "영상을 만들지 못했어요." : ex.Message;
-        }
-        finally
-        {
-            _exporting = false;
-            _paused = false;
-        }
-    }
-
-    [JSInvokable]
-    public Task OnVideoProgress(int index, int total)
-    {
-        _exportIndex = index;
-        _exportTotal = total;
-        return InvokeAsync(StateHasChanged);
     }
 
     private async Task<bool> Prepare()
@@ -517,34 +449,6 @@ else if (_slide is not null)
     public void Dispose()
     {
         _cts.Cancel();
-        _video?.Dispose();
-    }
-
-    private sealed class VideoFrame
-    {
-        public VideoFrame(string kind, string title, string? eyebrow, string? body, int? number, List<string> urls)
-        {
-            Kind = kind;
-            Title = title;
-            Eyebrow = eyebrow;
-            Body = body;
-            Number = number;
-            Urls = urls;
-        }
-
-        public string Kind { get; }
-        public string Title { get; }
-        public string? Eyebrow { get; }
-        public string? Body { get; }
-        public int? Number { get; }
-        public List<string> Urls { get; }
-    }
-
-    private sealed class VideoResult
-    {
-        public string Mime { get; set; } = "";
-        public int Bytes { get; set; }
-        public bool Shared { get; set; }
     }
 
     private sealed class Box

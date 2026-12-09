@@ -8,7 +8,7 @@ export const onRequestPatch = api(async ({ params, request, env }) => {
   if (!isId(id)) return json({ error: "기록을 찾지 못했어요." }, 404);
   const existing = await env.DB.prepare(`SELECT id FROM milestones WHERE id = ?`).bind(id).first();
   if (!existing) return json({ error: "기록을 찾지 못했어요." }, 404);
-  let body: { title?: string; happenedOn?: string; memo?: string; photoId?: string | null } = {};
+  let body: { title?: string; happenedOn?: string; memo?: string; photoId?: string | null; mediaKind?: string | null; clearMedia?: boolean } = {};
   try {
     body = await request.json();
   } catch {
@@ -24,7 +24,25 @@ export const onRequestPatch = api(async ({ params, request, env }) => {
   )
     .bind(title, happenedOn, clip(body.memo, 200) || null, now, id)
     .run();
-  if (photoId) {
+  if (body.clearMedia) {
+    const files = await env.DB.prepare(`SELECT media_key, poster_key FROM milestones WHERE id = ?`)
+      .bind(id)
+      .first<{ media_key: string | null; poster_key: string | null }>();
+    if (files?.media_key) await env.PHOTOS.delete(files.media_key);
+    if (files?.poster_key) await env.PHOTOS.delete(files.poster_key);
+    await env.DB.prepare(
+      `UPDATE milestones SET photo_id = NULL, media_kind = NULL, media_key = NULL, poster_key = NULL, media_content_type = NULL, media_bytes = 0 WHERE id = ?`,
+    ).bind(id).run();
+  } else if (body.mediaKind === "photo" || body.mediaKind === "video") {
+    const files = await env.DB.prepare(`SELECT media_key, poster_key FROM milestones WHERE id = ?`)
+      .bind(id)
+      .first<{ media_key: string | null; poster_key: string | null }>();
+    if (files?.media_key) await env.PHOTOS.delete(files.media_key);
+    if (files?.poster_key) await env.PHOTOS.delete(files.poster_key);
+    await env.DB.prepare(
+      `UPDATE milestones SET photo_id = NULL, media_kind = ?, media_key = NULL, poster_key = NULL, media_content_type = NULL, media_bytes = 0 WHERE id = ?`,
+    ).bind(body.mediaKind, id).run();
+  } else if (photoId) {
     await env.DB.prepare(`UPDATE milestones SET photo_id = ?, media_kind = NULL, media_key = NULL WHERE id = ?`)
       .bind(photoId, id)
       .run();

@@ -1,6 +1,6 @@
 @inject IJSRuntime JS
 
-<div class="chart-wrap" @key="Metric">
+<div class="chart-wrap" @key="Metric" @onclick:stopPropagation="true">
     <p class="chart-axis">@Axis</p>
     <svg class="chart" viewBox="0 0 320 210" role="img" aria-label="@Axis" @ref="_svg"
          @onpointerdown="Down" @onpointermove="Move" @onpointerup="Up" @onpointercancel="Up">
@@ -41,6 +41,13 @@
     [Parameter] public IReadOnlyList<GrowthEntry> Entries { get; set; } = [];
     [Parameter] public DateOnly Birth { get; set; }
     [Parameter] public string Metric { get; set; } = "height";
+
+    public void CloseTip()
+    {
+        if (_tip is null) return;
+        _tip = null;
+        StateHasChanged();
+    }
 
     private ElementReference _svg;
     private long _pid = -1;

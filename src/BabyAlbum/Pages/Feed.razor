@@ -88,6 +88,8 @@
         {
             _scrollGroup = GroupQuery;
             _scroll = null;
+            _index[GroupQuery] = 0;
+            Browse.FeedCarousel[GroupQuery] = 0;
             try
             {
                 await Library.EnsureGroupAsync(GroupQuery);
@@ -104,6 +106,11 @@
             try
             {
                 _scrollGroup = await Library.EnsureDateAsync(DateQuery);
+                if (_scrollGroup is not null)
+                {
+                    _index[_scrollGroup] = 0;
+                    Browse.FeedCarousel[_scrollGroup] = 0;
+                }
                 _error = null;
             }
             catch (ApiException ex)

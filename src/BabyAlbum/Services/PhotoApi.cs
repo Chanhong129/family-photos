@@ -244,14 +244,14 @@ public sealed class PhotoApi
         return created.Id;
     }
 
-    public async Task SaveMilestoneAsync(MilestoneDto item, bool create)
+    public async Task SaveMilestoneAsync(MilestoneDto item, bool create, bool clearMedia = false)
     {
         if (create)
         {
             item.Id = await CreateMilestoneAsync(item);
             return;
         }
-        var payload = new { title = item.Title, happenedOn = item.HappenedOn, memo = item.Memo, photoId = item.PhotoId };
+        var payload = new { title = item.Title, happenedOn = item.HappenedOn, memo = item.Memo, photoId = item.PhotoId, mediaKind = item.MediaKind, clearMedia };
         var response = await _http.PatchAsJsonAsync($"api/milestones/{item.Id}", payload);
         if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "기록을 저장하지 못했어요.");
     }

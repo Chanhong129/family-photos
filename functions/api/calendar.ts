@@ -15,11 +15,26 @@ export const onRequestGet = api(async ({ request, env }) => {
     `SELECT taken_date AS date,
             COUNT(*) AS count,
             (
-              SELECT id FROM photos p2
-              WHERE p2.taken_date = photos.taken_date
-                AND p2.status = 'ready'
-                AND p2.thumb_key IS NOT NULL
-              ORDER BY p2.taken_at DESC, p2.id DESC
+              SELECT p1.id FROM photos p1
+              WHERE p1.taken_date = photos.taken_date
+                AND p1.status = 'ready'
+                AND p1.thumb_key IS NOT NULL
+                AND (
+                  CASE WHEN p1.batch_id IS NOT NULL AND trim(p1.batch_id) != '' THEN trim(p1.batch_id)
+                       ELSE 'g:' || CASE WHEN p1.member_id IS NOT NULL AND trim(p1.member_id) != '' THEN trim(p1.member_id) ELSE trim(p1.uploader_name) END || ':' || trim(p1.taken_date)
+                  END
+                ) = (
+                  SELECT CASE WHEN p2.batch_id IS NOT NULL AND trim(p2.batch_id) != '' THEN trim(p2.batch_id)
+                              ELSE 'g:' || CASE WHEN p2.member_id IS NOT NULL AND trim(p2.member_id) != '' THEN trim(p2.member_id) ELSE trim(p2.uploader_name) END || ':' || trim(p2.taken_date)
+                         END
+                  FROM photos p2
+                  WHERE p2.taken_date = photos.taken_date
+                    AND p2.status = 'ready'
+                    AND p2.thumb_key IS NOT NULL
+                  ORDER BY p2.taken_at DESC, p2.id DESC
+                  LIMIT 1
+                )
+              ORDER BY p1.taken_at ASC, p1.id ASC
               LIMIT 1
             ) AS thumb_photo_id
      FROM photos
