@@ -8,12 +8,16 @@
 }
 else if (_url is not null)
 {
-    <img @ref="_still" class="moment-still pinch-photo" src="@_url" alt="" />
+    <div @ref="_still" class="photo-frame pinch-photo moment-frame">
+        <img class="photo-bg" src="@_url" alt="" />
+        <img class="photo-fg" src="@_url" alt="" />
+    </div>
 }
 else if (!string.IsNullOrEmpty(PhotoId))
 {
-    <div @ref="_still" class="pinch-photo moment-photo">
-        <AuthImage PhotoId="@PhotoId" Variant="display" Alt="" />
+    <div @ref="_still" class="photo-frame pinch-photo moment-frame">
+        <AuthImage PhotoId="@PhotoId" Variant="display" Alt="" Class="photo-bg" />
+        <AuthImage PhotoId="@PhotoId" Variant="display" Alt="" Class="photo-fg" />
     </div>
 }
 else
