@@ -1,4 +1,5 @@
 @inject IJSRuntime JS
+@implements IDisposable
 
 <div class="strip @Class" @ref="_root"
      @onpointerdown="Down" @onpointermove="Move" @onpointerup="Up" @onpointercancel="Up">
@@ -6,7 +7,7 @@
         @foreach (var photo in Photos)
         {
             <div class="strip-slide">
-                <div class="photo-frame">
+                <div class="photo-frame pinch-photo">
                     <AuthImage PhotoId="@photo.Id" Variant="@Variant" Alt="" Class="photo-bg" />
                     <AuthImage PhotoId="@photo.Id" Variant="@Variant" Alt="@Alt(photo)" Class="photo-fg" />
                 </div>
@@ -34,7 +35,6 @@
     [Parameter] public int Index { get; set; }
     [Parameter] public EventCallback<int> IndexChanged { get; set; }
     [Parameter] public EventCallback OnDoubleTap { get; set; }
-    [Parameter] public EventCallback OnTap { get; set; }
     [Parameter] public bool Heart { get; set; }
     [Parameter] public string Variant { get; set; } = "display";
     [Parameter] public string? Class { get; set; }
@@ -47,8 +47,10 @@
     private bool _anim;
     private bool _locked;
     private DateTime _lastTap;
-    private int _tapSerial;
     private double _width = 1;
+    private bool _pinchReady;
+    private IJSObjectReference? _zoom;
+    private DotNetObjectReference<PhotoCarousel>? _self;
     private bool _measured;
 
     private int SafeIndex => Photos.Count == 0 ? 0 : Math.Clamp(Index, 0, Photos.Count - 1);
@@ -65,6 +67,17 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (!_pinchReady)
+        {
+            try
+            {
+                _zoom ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/photoZoom.js");
+                _self ??= DotNetObjectReference.Create(this);
+                await _zoom.InvokeVoidAsync("watch", _root, _self);
+                _pinchReady = true;
+            }
+            catch (JSException) { }
+        }
         if (_measured && !firstRender) return;
         try
         {
@@ -77,6 +90,16 @@
             }
         }
         catch (JSException) { }
+    }
+
+    [JSInvokable]
+    public void CancelDrag()
+    {
+        _pid = -1;
+        _drag = 0;
+        _locked = false;
+        _anim = false;
+        StateHasChanged();
     }
 
     private async Task Down(PointerEventArgs e)
@@ -138,29 +161,17 @@
             var now = DateTime.UtcNow;
             if ((now - _lastTap).TotalMilliseconds < 320)
             {
-                _tapSerial++;
                 _lastTap = DateTime.MinValue;
                 await OnDoubleTap.InvokeAsync();
             }
             else
             {
                 _lastTap = now;
-                var serial = ++_tapSerial;
-                _ = SingleTap(serial);
             }
         }
     }
 
-    private async Task SingleTap(int serial)
-    {
-        try
-        {
-            await Task.Delay(280);
-            if (serial != _tapSerial || !OnTap.HasDelegate) return;
-            await OnTap.InvokeAsync();
-        }
-        catch (Exception) { }
-    }
-
     private static string Alt(PhotoDto photo) => string.IsNullOrWhiteSpace(photo.Memo) ? "" : photo.Memo!;
+
+    public void Dispose() => _self?.Dispose();
 }

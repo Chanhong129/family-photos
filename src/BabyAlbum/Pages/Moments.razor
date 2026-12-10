@@ -2,8 +2,6 @@
 @inject PhotoApi Api
 @inject LocalSettings Settings
 @inject IJSRuntime JS
-@inject ViewerState Viewer
-@inject AlbumLibrary Library
 
 <PageTitle>첫 순간들</PageTitle>
 
@@ -58,7 +56,7 @@
             </header>
             @if (current.HasMedia || current.PhotoId is not null)
             {
-                <MomentClip Id="@current.Id" Kind="@current.MediaKind" PhotoId="@current.PhotoId" HasMedia="@current.HasMedia" OnOpen="url => OpenMoment(current, url)" />
+                <MomentClip Id="@current.Id" Kind="@current.MediaKind" PhotoId="@current.PhotoId" HasMedia="@current.HasMedia" />
             }
             @if (!string.IsNullOrWhiteSpace(current.Memo))
             {
@@ -155,18 +153,6 @@
     }
 
     private void CloseForm() => _form = false;
-
-    private void OpenMoment(MilestoneDto item, string? url)
-    {
-        if (item.MediaKind == "video") return;
-        if (!string.IsNullOrEmpty(item.PhotoId))
-        {
-            var known = Library.Items.FirstOrDefault(photo => photo.Id == item.PhotoId);
-            Viewer.Open([known ?? new PhotoDto { Id = item.PhotoId, TakenDate = item.HappenedOn, Memo = item.Title, UploaderName = item.Title }], 0);
-            return;
-        }
-        if (!string.IsNullOrEmpty(url)) Viewer.OpenImage(url, item.Title, item.HappenedOn);
-    }
 
     private async Task Save()
     {

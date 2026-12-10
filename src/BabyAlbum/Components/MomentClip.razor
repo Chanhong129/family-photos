@@ -8,11 +8,11 @@
 }
 else if (_url is not null)
 {
-    <img class="moment-still" src="@_url" alt="" @onclick="OpenStill" />
+    <img @ref="_still" class="moment-still pinch-photo" src="@_url" alt="" />
 }
 else if (!string.IsNullOrEmpty(PhotoId))
 {
-    <div @onclick="OpenStill">
+    <div @ref="_still" class="pinch-photo moment-photo">
         <AuthImage PhotoId="@PhotoId" Variant="display" Alt="" />
     </div>
 }
@@ -26,18 +26,20 @@ else
     [Parameter] public string? Kind { get; set; }
     [Parameter] public string? PhotoId { get; set; }
     [Parameter] public bool HasMedia { get; set; }
-    [Parameter] public EventCallback<string?> OnOpen { get; set; }
 
     private string? _url;
     private string? _poster;
     private ElementReference _video;
+    private ElementReference _still;
     private string? _loaded;
+    private bool _pinchReady;
 
     protected override async Task OnParametersSetAsync()
     {
         var key = $"{Id}:{Kind}:{HasMedia}";
         if (key == _loaded) return;
         _loaded = key;
+        _pinchReady = false;
         await Release();
         if (!HasMedia) return;
         try
@@ -55,7 +57,18 @@ else
         catch (ApiException) { }
     }
 
-    private Task OpenStill() => OnOpen.InvokeAsync(_url);
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_pinchReady || Kind == "video") return;
+        if (string.IsNullOrEmpty(_url) && string.IsNullOrEmpty(PhotoId)) return;
+        try
+        {
+            var zoom = await JS.InvokeAsync<IJSObjectReference>("import", "./js/photoZoom.js");
+            await zoom.InvokeVoidAsync("watch", _still, null);
+            _pinchReady = true;
+        }
+        catch (JSException) { }
+    }
 
     private IJSObjectReference? _mod;
 

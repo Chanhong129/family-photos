@@ -1,65 +1,39 @@
 @inject ViewerState Viewer
+@inject PhotoApi Api
+@inject LocalSettings Settings
+@inject NavigationManager Nav
 @inject IJSRuntime JS
-@implements IAsyncDisposable
+@implements IDisposable
 
-@if (Viewer.IsOpen && (Viewer.Current is not null || Viewer.ImageUrl is not null))
+@if (Viewer.IsOpen && Viewer.Current is { } photo)
 {
-    var photo = Viewer.Current;
     <div class="viewer" @onkeydown="OnKey" tabindex="-1" @ref="_root">
         <div class="viewer-top">
             <button type="button" class="icon-btn light" @onclick="RequestClose" @onclick:stopPropagation="true" aria-label="닫기"><Icon Name="close" /></button>
-            <span>@(Viewer.Photos.Count > 1 ? $"{Viewer.Index + 1} / {Viewer.Photos.Count}" : Viewer.ImageTitle)</span>
+            <span>@(Viewer.Photos.Count > 1 ? $"{Viewer.Index + 1} / {Viewer.Photos.Count}" : "")</span>
             <span></span>
         </div>
-        <div class="viewer-stage" @ref="_stage">
-            <div class="zoom-layer" @key="LayerKey">
-                <div class="photo-frame">
-                    @if (photo is not null)
-                    {
-                        <AuthImage PhotoId="@photo.Id" Variant="display" Alt="" Class="photo-bg" />
-                        <AuthImage PhotoId="@photo.Id" Variant="display" Alt="@Alt(photo)" Class="photo-fg" />
-                    }
-                    else if (Viewer.ImageUrl is not null)
-                    {
-                        <img class="photo-bg" src="@Viewer.ImageUrl" alt="" />
-                        <img class="photo-fg" src="@Viewer.ImageUrl" alt="@Viewer.ImageTitle" />
-                    }
-                </div>
-            </div>
+        <div class="viewer-stage">
+            <PhotoCarousel Class="viewer-strip" Photos="Viewer.Photos" Index="Viewer.Index" IndexChanged="Viewer.SetIndex" OnDoubleTap="BurstLike" Heart="_heart" />
         </div>
         <div class="viewer-meta">
-            @if (photo?.DisplayPruned == true)
+            @if (photo.DisplayPruned)
             {
                 <p class="note">큰 사진은 용량 정리로 지워졌어요. @(photo.HasOriginal ? "원본으로 보여 드려요." : "썸네일만 남았어요.")</p>
             }
-            <p class="viewer-date">@Formatting.DayHeading(photo?.TakenDate ?? Viewer.ImageDate ?? "")</p>
-            @if (photo is not null)
-            {
-                <p class="muted">@photo.UploaderName · @Formatting.Time(photo.UploadedAt)</p>
-                <PhotoActions Photo="photo" OnDeleted="AfterDelete" OnChanged="Viewer.Notify" />
-            }
-            else if (!string.IsNullOrWhiteSpace(Viewer.ImageTitle))
-            {
-                <p class="muted">@Viewer.ImageTitle</p>
-            }
+            <p class="viewer-date">@Formatting.DayHeading(photo.TakenDate)</p>
+            <p class="muted">@photo.UploaderName · @Formatting.Time(photo.UploadedAt)</p>
+            <PhotoActions Photo="photo" OnDeleted="AfterDelete" OnChanged="Viewer.Notify" />
         </div>
     </div>
 }
 
 @code {
     private ElementReference _root;
-    private ElementReference _stage;
+    private bool _heart;
+    private string? _seenId;
     private bool _focused;
-    private bool _bound;
-    private int _seenIndex = -1;
-    private IJSObjectReference? _zoom;
-    private DotNetObjectReference<PhotoViewer>? _self;
-
-    private string LayerKey => Viewer.Current?.Id ?? Viewer.ImageUrl ?? "empty";
-
-    protected override void OnInitialized() => Viewer.Changed += OnChanged;
-
-    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+    private int _burst;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -68,36 +42,21 @@
             _focused = true;
             try { await _root.FocusAsync(); } catch (Exception) { }
         }
-        if (!Viewer.IsOpen)
-        {
-            _focused = false;
-            if (_bound) await ReleaseZoom();
-            return;
-        }
-        _zoom ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/photoZoom.js");
-        _self ??= DotNetObjectReference.Create(this);
-        if (!_bound)
-        {
-            await _zoom.InvokeVoidAsync("bind", _stage, _self);
-            _bound = true;
-            _seenIndex = Viewer.Index;
-        }
-        else if (_seenIndex != Viewer.Index)
-        {
-            _seenIndex = Viewer.Index;
-            await _zoom.InvokeVoidAsync("reset", _stage);
-        }
+        if (!Viewer.IsOpen) _focused = false;
     }
 
-    [JSInvokable]
-    public void OnStep(int delta)
+    protected override void OnInitialized() => Viewer.Changed += OnChanged;
+
+    private void OnChanged()
     {
-        if (Viewer.ImageUrl is not null) return;
-        Viewer.Step(delta);
+        var id = Viewer.Current?.Id;
+        if (id != _seenId)
+        {
+            _seenId = id;
+            _heart = false;
+        }
+        _ = InvokeAsync(StateHasChanged);
     }
-
-    [JSInvokable]
-    public void OnDismiss() => _ = RequestClose();
 
     private async Task RequestClose()
     {
@@ -107,6 +66,16 @@
         if (!popped) Viewer.Close();
     }
 
+    private async Task BurstLike()
+    {
+        var token = ++_burst;
+        _heart = true;
+        await Like(onlyLike: true);
+        StateHasChanged();
+        await Task.Delay(800);
+        if (token == _burst) _heart = false;
+    }
+
     private void OnKey(KeyboardEventArgs e)
     {
         if (e.Key == "Escape") _ = RequestClose();
@@ -114,24 +83,35 @@
         else if (e.Key == "ArrowLeft") Viewer.Step(-1);
     }
 
-    private void AfterDelete() => Viewer.RemoveCurrent();
+    private Task Like() => Like(false);
 
-    private async Task ReleaseZoom()
+    private async Task Like(bool onlyLike)
     {
-        _bound = false;
+        if (Viewer.Current is not { } photo) return;
+        if (string.IsNullOrWhiteSpace(Settings.UploaderName))
+        {
+            _ = RequestClose();
+            Nav.NavigateTo("/settings?need=name");
+            return;
+        }
+        if (onlyLike && photo.LikedByMe) return;
         try
         {
-            if (_zoom is not null) await _zoom.InvokeVoidAsync("unbind", _stage);
+            var result = await Api.ToggleLikeAsync(photo.Id);
+            photo.LikedByMe = result.Liked;
+            photo.LikeCount = result.LikeCount;
+            Viewer.Notify();
         }
-        catch (Exception) { }
+        catch (ApiException)
+        {
+            /* 두 번 탭 좋아요가 실패해도 막대에서 다시 할 수 있습니다. */
+        }
     }
 
-    private static string Alt(PhotoDto photo) => string.IsNullOrWhiteSpace(photo.Memo) ? "" : photo.Memo!;
-
-    public async ValueTask DisposeAsync()
+    private void AfterDelete()
     {
-        Viewer.Changed -= OnChanged;
-        await ReleaseZoom();
-        _self?.Dispose();
+        Viewer.RemoveCurrent();
     }
+
+    public void Dispose() => Viewer.Changed -= OnChanged;
 }

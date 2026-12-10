@@ -13,9 +13,6 @@ public sealed class ViewerState
     public int Index { get; private set; }
     public bool IsOpen { get; private set; }
     public bool HistoryPushed { get; set; }
-    public string? ImageUrl { get; private set; }
-    public string? ImageTitle { get; private set; }
-    public string? ImageDate { get; private set; }
     public event Action? Changed;
 
     [JSInvokable]
@@ -35,19 +32,6 @@ public sealed class ViewerState
         if (photos.Count == 0) return;
         Photos = photos;
         Index = Math.Clamp(index, 0, photos.Count - 1);
-        ImageUrl = ImageTitle = ImageDate = null;
-        IsOpen = true;
-        Changed?.Invoke();
-    }
-
-    public void OpenImage(string url, string title, string date)
-    {
-        if (string.IsNullOrWhiteSpace(url)) return;
-        Photos = [];
-        Index = 0;
-        ImageUrl = url;
-        ImageTitle = title;
-        ImageDate = date;
         IsOpen = true;
         Changed?.Invoke();
     }
@@ -56,7 +40,6 @@ public sealed class ViewerState
     {
         if (!IsOpen) return;
         IsOpen = false;
-        ImageUrl = ImageTitle = ImageDate = null;
         Changed?.Invoke();
     }
 
