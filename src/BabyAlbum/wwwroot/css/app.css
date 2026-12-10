@@ -36,6 +36,7 @@ html.dark {
 
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
+html.pinch-lock, html.pinch-lock body { overflow: hidden; touch-action: none; }
 body {
   min-height: 100dvh;
   background:
@@ -225,7 +226,8 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.45rem 0.5rem;
+  padding: 15px 0.6rem;
+  min-height: 52px;
   border-radius: 10px;
   text-decoration: none;
   color: inherit;
@@ -663,6 +665,15 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
 }
 .photo-frame .photo-fg { object-fit: contain; z-index: 1; }
 .photo-frame .ph.photo-bg { visibility: hidden; }
+.pinch-float {
+  position: fixed;
+  z-index: 80;
+  margin: 0;
+  pointer-events: none;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+}
 .viewer-stage .strip { width: 100%; }
 .main:has(.feed) { padding-left: 0; padding-right: 0; }
 .feed .card { border-radius: 0; }
@@ -764,7 +775,7 @@ html.dark .fab {
 }
 .page-bar strong { text-align: center; }
 .moment-feed { margin-bottom: 1rem; }
-.moment-still, .moment-video {
+.moment-still, .moment-video, .moment-photo img {
   width: 100%; max-height: 72vh; display: block; background: #1a1412; object-fit: contain;
 }
 .moment-form { margin-bottom: 1rem; }
