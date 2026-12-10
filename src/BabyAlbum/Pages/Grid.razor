@@ -1,8 +1,8 @@
 @page "/grid"
-@inject NavigationManager Nav
 @inject IJSRuntime JS
 @inject BrowseState Browse
 @inject AlbumLibrary Library
+@inject ViewerState Viewer
 @implements IAsyncDisposable
 
 <PageTitle>앨범</PageTitle>
@@ -25,7 +25,7 @@
         {
             var current = post;
             var cover = Cover(current);
-            <button @key="current.Key" type="button" data-group="@current.Key" data-count="@current.Items.Count" @onclick="() => Open(current)" aria-label="@Aria(current, cover)">
+            <button @key="current.Key" type="button" data-group="@current.Key" data-count="@current.Items.Count" @onclick="() => Viewer.Open(current.Items.ToList(), 0)" aria-label="@Aria(current, cover)">
                 <AuthImage PhotoId="@cover.Id" Variant="thumb" Alt="" />
                 <span class="stack-count"><Icon Name="layers" />@current.Items.Count</span>
             </button>
@@ -101,8 +101,6 @@
     }
 
     private static PhotoDto Cover(AlbumGroup post) => post.Items[0];
-
-    private void Open(AlbumGroup post) => Nav.NavigateTo($"/feed?group={Uri.EscapeDataString(post.Key)}");
 
     private static string Aria(AlbumGroup post, PhotoDto cover)
     {

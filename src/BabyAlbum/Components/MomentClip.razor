@@ -8,11 +8,13 @@
 }
 else if (_url is not null)
 {
-    <img class="moment-still" src="@_url" alt="" />
+    <img class="moment-still" src="@_url" alt="" @onclick="OpenStill" />
 }
 else if (!string.IsNullOrEmpty(PhotoId))
 {
-    <AuthImage PhotoId="@PhotoId" Variant="display" Alt="" />
+    <div @onclick="OpenStill">
+        <AuthImage PhotoId="@PhotoId" Variant="display" Alt="" />
+    </div>
 }
 else
 {
@@ -24,6 +26,7 @@ else
     [Parameter] public string? Kind { get; set; }
     [Parameter] public string? PhotoId { get; set; }
     [Parameter] public bool HasMedia { get; set; }
+    [Parameter] public EventCallback<string?> OnOpen { get; set; }
 
     private string? _url;
     private string? _poster;
@@ -51,6 +54,8 @@ else
         }
         catch (ApiException) { }
     }
+
+    private Task OpenStill() => OnOpen.InvokeAsync(_url);
 
     private IJSObjectReference? _mod;
 

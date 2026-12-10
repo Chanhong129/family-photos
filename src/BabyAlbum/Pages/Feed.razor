@@ -5,6 +5,7 @@
 @inject IJSRuntime JS
 @inject BrowseState Browse
 @inject AlbumLibrary Library
+@inject ViewerState Viewer
 @implements IAsyncDisposable
 
 <PageTitle>앨범</PageTitle>
@@ -46,7 +47,8 @@
                 <PhotoCarousel Photos="current.Items"
                                Index="IndexOf(current)"
                                IndexChanged="i => SetIndex(current.Key, i)"
-                               OnDoubleTap="() => Burst(current)"
+                               OnTap="() => Viewer.Open(current.Items.ToList(), IndexOf(current))"
+                           OnDoubleTap="() => Burst(current)"
                                Heart="@(_heartPost == current.Key)" />
                 <PhotoActions Photo="photo" OnDeleted="() => RemovePhoto(photo)" OnChanged="Refresh" />
             </article>
