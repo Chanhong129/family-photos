@@ -44,7 +44,7 @@
                         <span>@Formatting.ShortDay(photo.TakenDate)</span>
                         @if (Settings.CanEdit(photo.MemberId, photo.UploaderName))
                         {
-                            <button type="button" class="icon-btn tiny" @onclick="() => _editing = photo" aria-label="고치기"><Icon Name="pencil" /></button>
+                            <button type="button" class="icon-btn tiny" @onclick="() => Edit(current, photo)" aria-label="고치기"><Icon Name="pencil" /></button>
                         }
                     </span>
                 </header>
@@ -64,7 +64,7 @@
     <div @ref="_sentinel" class="sentinel"></div>
 </section>
 <CommentPanel PhotoId="@(_comment?.Id ?? "")" Open="@(_comment is not null)" CountChanged="OnCommentCount" OnClose="CloseComments" />
-<PhotoEditSheet Photo="_editing" OnClose="CloseEdit" OnSaved="AfterEdit" OnDeleted="AfterEditDelete" />
+<PhotoEditSheet Photo="_editing" Group="_editingGroup" OnClose="CloseEdit" OnSaved="AfterEdit" OnDeleted="AfterEditDelete" />
 
 @code {
     private readonly List<AlbumGroup> _posts = [];
@@ -80,6 +80,7 @@
     private string? _scrollGroup;
     private PhotoDto? _comment;
     private PhotoDto? _editing;
+    private List<PhotoDto>? _editingGroup;
 
     [SupplyParameterFromQuery(Name = "group")]
     public string? GroupQuery { get; set; }
@@ -259,7 +260,17 @@
 
     private void CloseComments() => _comment = null;
 
-    private void CloseEdit() => _editing = null;
+    private void Edit(AlbumGroup group, PhotoDto photo)
+    {
+        _editingGroup = group.Items.ToList();
+        _editing = photo;
+    }
+
+    private void CloseEdit()
+    {
+        _editing = null;
+        _editingGroup = null;
+    }
 
     private void AfterEdit()
     {
@@ -271,6 +282,7 @@
     {
         if (_editing is not null) Browse.Remove(_editing.Id);
         _editing = null;
+        _editingGroup = null;
         Rebuild();
     }
 

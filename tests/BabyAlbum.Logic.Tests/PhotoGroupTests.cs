@@ -110,6 +110,33 @@ public class PhotoGroupTests
     }
 
     [Fact]
+    public void SortOrderComesBeforeCaptureTimeAndNullsStayInTimeOrder()
+    {
+        var members = new string?[] { "mom", "mom", "mom" };
+        var names = new[] { "엄마", "엄마", "엄마" };
+        var dates = new[] { "2026-12-04", "2026-12-04", "2026-12-04" };
+        var times = new string?[] { "2026-12-04T09:00:00Z", "2026-12-04T12:00:00Z", "2026-12-04T18:00:00Z" };
+        var batches = new string?[] { "g:mom:2026-12-04", "g:mom:2026-12-04", "g:mom:2026-12-04" };
+        var orders = new int?[] { null, 0, null };
+        var groups = PhotoGroups.Arrange(members, names, dates, times, batches, orders);
+        Assert.Equal(new[] { 1, 0, 2 }, groups[0]);
+    }
+
+    [Fact]
+    public void CalendarCoverFollowsTheReorderedFirstPhoto()
+    {
+        var members = new string?[] { "mom", "mom", "papa" };
+        var names = new[] { "이솔맘", "이솔맘", "이솔파파" };
+        var dates = new[] { "2026-12-04", "2026-12-04", "2026-12-04" };
+        var times = new string?[] { "2026-12-04T05:29:09Z", "2026-12-04T05:28:52Z", "2026-12-04T03:00:00Z" };
+        var batches = new string?[] { "g:729fbf87:2026-12-04", "g:729fbf87:2026-12-04", "g:0ea4d84c:2026-12-04" };
+        var orders = new int?[] { 0, 1, null };
+        var groups = PhotoGroups.Arrange(members, names, dates, times, batches, orders);
+        Assert.Equal(new[] { 0, 1 }, groups[0]);
+        Assert.Equal(0, PhotoGroups.Cover(members, names, dates, times, batches, orders));
+    }
+
+    [Fact]
     public void MigrationExpressionMatchesTheKey()
     {
         var member = "abc";

@@ -35,6 +35,7 @@ export interface PhotoRow {
   display_pruned_at: string | null;
   batch_id?: string | null;
   member_id?: string | null;
+  sort_order?: number | null;
   like_count?: number;
   comment_count?: number;
   liked_by_me?: number;

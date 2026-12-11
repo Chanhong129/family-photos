@@ -30,6 +30,7 @@ public sealed class PhotoDto
     public bool HasThumb { get; set; }
     public string? BatchId { get; set; }
     public string? MemberId { get; set; }
+    public int? SortOrder { get; set; }
 }
 
 public sealed class PhotoPage
@@ -45,6 +46,7 @@ public sealed class CalendarPhotoDto
     public string UploaderName { get; set; } = "";
     public string? TakenAt { get; set; }
     public string? BatchId { get; set; }
+    public int? SortOrder { get; set; }
 }
 
 public sealed class CalendarDayDto

@@ -190,6 +190,13 @@ public sealed class PhotoApi
         await UpdatePhotoAsync(id, memo, null, null, null);
     }
 
+    public async Task ReorderAsync(IReadOnlyList<string> ids)
+    {
+        var response = await _http.PostAsJsonAsync("api/photos/reorder", new { ids });
+        if (!response.IsSuccessStatusCode)
+            throw new ApiException(await ErrorMessage(response) ?? "순서를 저장하지 못했어요.");
+    }
+
     public async Task<PhotoEditResult> UpdatePhotoAsync(string id, string memo, string? takenDate, int? width, int? height)
     {
         var response = await _http.PatchAsJsonAsync($"api/photos/{id}", new { memo, takenDate, width, height, editorName = _settings.UploaderName });
