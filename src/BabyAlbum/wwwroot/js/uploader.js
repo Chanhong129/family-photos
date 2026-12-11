@@ -348,6 +348,30 @@ export async function restoreQueue() {
   return restored;
 }
 
+export async function replacePhotoFromInput(input, apiBase, photoId, accessCode, sessionToken, deviceId) {
+  const file = input?.files?.[0];
+  if (!file) return { ok: false, skipped: true };
+  return replacePhoto(file, apiBase, photoId, accessCode, sessionToken, deviceId);
+}
+
+export async function replacePhoto(file, apiBase, photoId, accessCode, sessionToken, deviceId) {
+  if (String(file?.type || "").startsWith("video/")) {
+    return { ok: false, error: "영상은 올릴 수 없어요. 사진만 바꿔 주세요." };
+  }
+  try {
+    const prepared = await prepare(file);
+    const headers = {};
+    if (accessCode) headers["X-Family-Code"] = accessCode;
+    if (sessionToken) headers["X-Session-Token"] = sessionToken;
+    if (deviceId) headers["X-Device-Id"] = deviceId;
+    await putBlob(apiBase, `api/photos/${photoId}/content?variant=display`, prepared.display, headers);
+    await putBlob(apiBase, `api/photos/${photoId}/content?variant=thumb`, prepared.thumb, headers);
+    return { ok: true, width: prepared.width, height: prepared.height };
+  } catch (err) {
+    return { ok: false, error: err && err.message ? err.message : "사진을 바꾸지 못했어요." };
+  }
+}
+
 export function pendingIds() {
   return [...queue.keys()];
 }

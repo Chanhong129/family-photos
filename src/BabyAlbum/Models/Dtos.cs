@@ -61,6 +61,28 @@ public sealed class CalendarMonthDto
     public List<CalendarDayDto> Days { get; set; } = [];
 }
 
+public sealed class AvatarDto
+{
+    public string Name { get; set; } = "";
+    public string Icon { get; set; } = "";
+    public string Color { get; set; } = "";
+}
+
+public sealed class AvatarPage
+{
+    public List<AvatarDto> Items { get; set; } = [];
+}
+
+public sealed class PhotoEditResult
+{
+    public string? Memo { get; set; }
+    public string TakenDate { get; set; } = "";
+    public string? TakenAt { get; set; }
+    public string? BatchId { get; set; }
+    public int? Width { get; set; }
+    public int? Height { get; set; }
+}
+
 public sealed class CommentDto
 {
     public string Id { get; set; } = "";

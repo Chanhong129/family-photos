@@ -1,62 +1,80 @@
 @inject PhotoApi Api
 @inject LocalSettings Settings
+@inject AvatarBook Avatars
 
 @if (Open)
 {
-    <div class="comments">
-        @if (_error is not null)
-        {
-            <p class="error">@_error</p>
-        }
-        @if (_loading)
-        {
-            <p class="muted">댓글을 불러오는 중…</p>
-        }
-        @foreach (var comment in _items)
-        {
-            <div class="comment">
-                <div class="comment-top">
-                    <strong>@comment.AuthorName</strong>
-                    <span class="muted">@Formatting.Time(comment.CreatedAt)</span>
-                </div>
-                @if (_editing == comment.Id)
-                {
-                    <form class="comment-form" @onsubmit="() => Save(comment)" @onsubmit:preventDefault>
-                        <input @bind="_edit" maxlength="500" aria-label="댓글 고치기" />
-                        <button class="btn small" type="submit">저장</button>
-                    </form>
-                }
-                else
-                {
-                    <p>@comment.Body</p>
-                }
-                @if (Settings.CanEdit(comment.MemberId, comment.AuthorName))
-                {
-                    <div class="row">
-                        <button type="button" class="text-btn" @onclick="() => BeginEdit(comment)">고치기</button>
-                        <button type="button" class="text-btn" @onclick="() => Remove(comment)">지우기</button>
+    <div class="sheet-scrim" @onclick="Close"></div>
+    <section class="comment-sheet" role="dialog" aria-label="댓글" @onclick:stopPropagation="true">
+        <header class="sheet-grab">
+            <span class="grab" aria-hidden="true"></span>
+            <strong>댓글</strong>
+            <button type="button" class="icon-btn" @onclick="Close" aria-label="닫기"><Icon Name="close" /></button>
+        </header>
+        <div class="sheet-list">
+            @if (_error is not null)
+            {
+                <p class="error">@_error</p>
+            }
+            @if (_loading)
+            {
+                <p class="muted">댓글을 불러오는 중…</p>
+            }
+            else if (_items.Count == 0)
+            {
+                <p class="muted">아직 댓글이 없어요.</p>
+            }
+            @foreach (var comment in _items)
+            {
+                var mark = Avatars.Resolve(comment.AuthorName);
+                <div class="comment">
+                    <UploaderMark Icon="@mark.Icon" Color="@mark.Color" />
+                    <div>
+                        <div class="comment-top">
+                            <strong>@comment.AuthorName</strong>
+                            <span class="muted">@Formatting.Time(comment.CreatedAt)</span>
+                        </div>
+                        @if (_editing == comment.Id)
+                        {
+                            <form class="comment-form" @onsubmit="() => Save(comment)" @onsubmit:preventDefault>
+                                <input @bind="_edit" maxlength="500" aria-label="댓글 고치기" />
+                                <button class="btn small" type="submit">저장</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <p>@comment.Body</p>
+                        }
+                        @if (Settings.CanEdit(comment.MemberId, comment.AuthorName))
+                        {
+                            <div class="row">
+                                <button type="button" class="text-btn" @onclick="() => BeginEdit(comment)">고치기</button>
+                                <button type="button" class="text-btn" @onclick="() => Remove(comment)">지우기</button>
+                            </div>
+                        }
                     </div>
-                }
-            </div>
-        }
-        @if (string.IsNullOrWhiteSpace(Settings.UploaderName))
-        {
-            <p class="muted">댓글을 쓰려면 <a href="/settings?need=name">이름</a>을 정해 주세요.</p>
-        }
-        else
-        {
-            <form class="comment-form" @onsubmit="Send" @onsubmit:preventDefault>
+                </div>
+            }
+        </div>
+        <form class="comment-form sheet-compose" @onsubmit="Send" @onsubmit:preventDefault>
+            @if (string.IsNullOrWhiteSpace(Settings.UploaderName))
+            {
+                <p class="muted">댓글을 쓰려면 <a href="/settings?need=name">이름</a>을 정해 주세요.</p>
+            }
+            else
+            {
                 <input @bind="_body" @bind:event="oninput" maxlength="500" placeholder="댓글을 남겨 주세요" aria-label="댓글" />
                 <button class="btn small" type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_body))">등록</button>
-            </form>
-        }
-    </div>
+            }
+        </form>
+    </section>
 }
 
 @code {
     [Parameter] public string PhotoId { get; set; } = "";
     [Parameter] public bool Open { get; set; }
     [Parameter] public EventCallback<int> CountChanged { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
 
     private readonly List<CommentDto> _items = [];
     private string? _loadedFor;
@@ -69,7 +87,12 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (!Open || string.IsNullOrEmpty(PhotoId) || _loadedFor == PhotoId) return;
+        if (!Open)
+        {
+            _loadedFor = null;
+            return;
+        }
+        if (string.IsNullOrEmpty(PhotoId) || _loadedFor == PhotoId) return;
         _loadedFor = PhotoId;
         _loading = true;
         _error = null;
@@ -89,6 +112,8 @@
             _loading = false;
         }
     }
+
+    private Task Close() => OnClose.InvokeAsync();
 
     private async Task Send()
     {

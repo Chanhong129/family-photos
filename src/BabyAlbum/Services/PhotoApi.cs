@@ -187,12 +187,39 @@ public sealed class PhotoApi
 
     public async Task UpdateMemoAsync(string id, string memo)
     {
-        var response = await _http.PatchAsJsonAsync($"api/photos/{id}", new { memo, editorName = _settings.UploaderName });
+        await UpdatePhotoAsync(id, memo, null, null, null);
+    }
+
+    public async Task<PhotoEditResult> UpdatePhotoAsync(string id, string memo, string? takenDate, int? width, int? height)
+    {
+        var response = await _http.PatchAsJsonAsync($"api/photos/{id}", new { memo, takenDate, width, height, editorName = _settings.UploaderName });
         if (!response.IsSuccessStatusCode)
         {
             if (response.StatusCode == HttpStatusCode.Unauthorized) _settings.MarkLocked();
-            throw new ApiException(await ErrorMessage(response) ?? "메모를 고치지 못했어요.");
+            throw new ApiException(await ErrorMessage(response) ?? "사진을 고치지 못했어요.");
         }
+        return await response.Content.ReadFromJsonAsync<PhotoEditResult>() ?? new PhotoEditResult();
+    }
+
+    public async Task<AvatarPage> GetAvatarsAsync()
+    {
+        var response = await _http.GetAsync("api/avatars");
+        return await ReadAsync<AvatarPage>(response);
+    }
+
+    public async Task<AvatarDto> SaveAvatarAsync(string icon, string color)
+    {
+        var response = await _http.PutAsJsonAsync("api/avatars", new { icon, color });
+        return await ReadAsync<AvatarDto>(response);
+    }
+
+    public async Task<string> ShareAsync(PhotoDto photo)
+    {
+        var file = await GetFileAsync(photo.Id, "display") ?? await GetFileAsync(photo.Id, "thumb");
+        if (file is null) throw new ApiException("나눌 파일이 없어요.");
+        var name = $"이솔-{photo.TakenDate}.{Formatting.Ext(file.ContentType)}";
+        var title = string.IsNullOrWhiteSpace(photo.Memo) ? $"{photo.UploaderName}의 사진" : photo.Memo!;
+        return await _js.InvokeAsync<string>("babyAlbum.sharePhoto", file.Bytes, file.ContentType, name, title, "");
     }
 
     public async Task<FamilyProfile> GetFamilyAsync()

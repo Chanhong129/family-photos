@@ -15,6 +15,7 @@ public sealed class BrowseState
     public bool AlbumHasMore { get; set; } = true;
 
     public int FeedScroll { get; set; }
+    public string FeedFrom { get; set; } = BabyAlbum.Logic.FeedOrigin.Calendar;
     public Dictionary<string, int> FeedCarousel { get; } = new();
     public int GridScroll { get; set; }
 
