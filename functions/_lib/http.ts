@@ -51,7 +51,7 @@ export function withCors(request: Request, response: Response): Response {
   headers.set("Access-Control-Allow-Origin", origin);
   headers.set("Vary", "Origin");
   headers.set("Access-Control-Allow-Headers", "Content-Type, X-Family-Code, X-Device-Id, X-Session-Token");
-  headers.set("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS");
+  headers.set("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
