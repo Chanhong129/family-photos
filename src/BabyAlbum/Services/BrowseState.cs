@@ -43,6 +43,7 @@ public sealed class BrowseState
             kept.BatchId = incoming.BatchId;
             kept.Width = incoming.Width;
             kept.Height = incoming.Height;
+            kept.SortOrder = incoming.SortOrder;
             return kept;
         }
         _photos[incoming.Id] = incoming;

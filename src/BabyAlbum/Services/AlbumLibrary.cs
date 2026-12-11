@@ -116,7 +116,8 @@ public sealed class AlbumLibrary
             items.Select(item => item.UploaderName).ToList(),
             items.Select(item => item.TakenDate).ToList(),
             items.Select(item => item.TakenAt).ToList(),
-            items.Select(item => item.BatchId).ToList());
+            items.Select(item => item.BatchId).ToList(),
+            items.Select(item => item.SortOrder).ToList());
         var groups = new List<AlbumGroup>(arranged.Count);
         foreach (var indexes in arranged)
         {

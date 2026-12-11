@@ -251,7 +251,8 @@
             ordered.Select(photo => photo.UploaderName).ToList(),
             ordered.Select(_ => day.Date).ToList(),
             ordered.Select(photo => photo.TakenAt).ToList(),
-            ordered.Select(photo => photo.BatchId).ToList());
+            ordered.Select(photo => photo.BatchId).ToList(),
+            ordered.Select(photo => photo.SortOrder).ToList());
         return cover < 0 ? null : ordered[cover].Id;
     }
 
