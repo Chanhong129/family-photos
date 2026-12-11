@@ -23,7 +23,7 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
-        var key = $"{PhotoId}:{Variant}";
+        var key = $"{PhotoId}:{Variant}:{Cache.Stamp(PhotoId)}";
         if (key == _loadedKey) return;
         _loadedKey = key;
         _url = null;

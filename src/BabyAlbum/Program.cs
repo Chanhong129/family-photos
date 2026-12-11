@@ -34,6 +34,8 @@ builder.Services.AddSingleton<ImageCache>();
 builder.Services.AddSingleton<BrowseState>();
 builder.Services.AddSingleton<AlbumLibrary>();
 builder.Services.AddSingleton<UploadHub>();
+builder.Services.AddSingleton<AvatarBook>();
+builder.Services.AddSingleton<ToastBus>();
 
 var host = builder.Build();
 var settings = host.Services.GetRequiredService<LocalSettings>();

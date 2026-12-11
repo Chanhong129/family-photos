@@ -1,0 +1,76 @@
+<span class="avatar-mark" style="background:@Color" aria-hidden="true">
+    <svg class="icon" viewBox="0 0 24 24">
+        @switch (Icon)
+        {
+            case "rabbit":
+                <path d="M8 10c0-4 1.2-7 2.2-7 .6 0 1 .8 1.2 2M16 10c0-4-1.2-7-2.2-7-.6 0-1 .8-1.2 2" />
+                <ellipse cx="12" cy="14" rx="5.2" ry="4.6" />
+                break;
+            case "puppy":
+                <ellipse cx="7" cy="8" rx="2.2" ry="2.6" />
+                <ellipse cx="17" cy="8" rx="2.2" ry="2.6" />
+                <circle cx="12" cy="14" r="5" />
+                <path d="M10 14h.01M14 14h.01M12 16.2c.8.5 1.4.5 2 0" />
+                break;
+            case "cat":
+                <path d="M7 10 5 5l4 2M17 10l2-5-4 2" />
+                <circle cx="12" cy="14" r="5" />
+                break;
+            case "sun":
+                <circle cx="12" cy="12" r="3.2" />
+                <path d="M12 4v2M12 18v2M4 12h2M18 12h2M6.2 6.2l1.4 1.4M16.4 16.4l1.4 1.4M17.8 6.2l-1.4 1.4M7.6 16.4l-1.4 1.4" />
+                break;
+            case "moon":
+                <path d="M15 4.2A7 7 0 1 0 19.8 14 5.6 5.6 0 0 1 15 4.2z" />
+                break;
+            case "star":
+                <path d="M12 3.5 14.2 9l5.8.5-4.4 3.8 1.4 5.7L12 16.2 6.9 19l1.4-5.7L4 9.5 9.8 9z" />
+                break;
+            case "flower":
+                <circle cx="12" cy="12" r="2" />
+                <circle cx="12" cy="6.2" r="2.1" />
+                <circle cx="12" cy="17.8" r="2.1" />
+                <circle cx="6.2" cy="12" r="2.1" />
+                <circle cx="17.8" cy="12" r="2.1" />
+                break;
+            case "heart":
+                <path d="M12 19s-6.5-4-6.5-8A3.4 3.4 0 0 1 12 8a3.4 3.4 0 0 1 6.5 3c0 4-6.5 8-6.5 8z" />
+                break;
+            case "camera":
+                <path d="M8 8 9.2 6h5.6L16 8h3v10H5V8z" />
+                <circle cx="12" cy="13" r="2.6" />
+                break;
+            case "sprout":
+                <path d="M12 20V10" />
+                <path d="M12 13c-4-1-6-4-6-7 4 0 6 2 6 7zM12 11c4-1 6-4 6-7-4 0-6 2-6 7z" />
+                break;
+            case "cloud":
+                <path d="M7 17h10a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6-1A3.5 3.5 0 0 0 7 17z" />
+                break;
+            case "bottle":
+                <path d="M10 3h4v2l1 2v12a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2V7l1-2zM10 11h4" />
+                break;
+            case "crown":
+                <path d="M4 16h16L18 8l-4 4-2-6-2 6-4-4z" />
+                break;
+            case "chick":
+                <circle cx="12" cy="13" r="5" />
+                <path d="M12 11.5 14 13h-2.2L12 11.5zM10 12h.01M14.2 12h.01" />
+                break;
+            case "leaf":
+                <path d="M18 5C10 6 6 11 6 18c6 0 11-4 12-13z" />
+                <path d="M9 15c2-2 4-4 7-6" />
+                break;
+            default:
+                <circle cx="9" cy="9" r="2.3" />
+                <circle cx="15" cy="9" r="2.3" />
+                <circle cx="12" cy="15" r="5" />
+                break;
+        }
+    </svg>
+</span>
+
+@code {
+    [Parameter] public string Icon { get; set; } = "bear";
+    [Parameter] public string Color { get; set; } = "#f8c9b8";
+}

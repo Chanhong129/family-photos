@@ -1,0 +1,155 @@
+@inject PhotoApi Api
+@inject LocalSettings Settings
+@inject ImageCache Images
+@inject IJSRuntime JS
+
+@if (Photo is not null)
+{
+    <div class="sheet-scrim" @onclick="Close"></div>
+    <section class="edit-sheet" role="dialog" aria-label="사진 고치기" @onclick:stopPropagation="true">
+        <header class="sheet-grab">
+            <span class="grab" aria-hidden="true"></span>
+            <strong>사진 고치기</strong>
+            <button type="button" class="icon-btn" @onclick="Close" aria-label="닫기"><Icon Name="close" /></button>
+        </header>
+        <div class="edit-body">
+            <div class="edit-preview frame">
+                <AuthImage PhotoId="@Photo.Id" Variant="display" Alt="" />
+            </div>
+            @if (_picked)
+            {
+                <p class="hint">새 사진을 골랐어요. 저장하면 이 사진으로 바뀝니다.</p>
+            }
+            @if (_error is not null)
+            {
+                <p class="error">@_error</p>
+            }
+            <label class="edit-label" for="edit-memo">메모</label>
+            <input id="edit-memo" class="edit-field" @bind="_memo" maxlength="140" placeholder="짧은 메모 (선택)" />
+            <label class="edit-label" for="edit-date">찍은 날짜</label>
+            <input id="edit-date" class="edit-field" type="date" value="@_date" @onchange="e => _date = e.Value?.ToString() ?? _date" />
+            <span class="edit-label">사진 바꾸기</span>
+            <label class="file-chip">
+                <Icon Name="plus" />
+                <span>@(_picked && !string.IsNullOrEmpty(_fileName) ? _fileName : "다른 사진 고르기")</span>
+                <input @ref="_file" class="sr-only" type="file" accept="image/*,.heic,.heif" @onchange="Pick" />
+            </label>
+            <p class="edit-hint">사진은 한 장만 바꿀 수 있어요. 영상은 올리지 않아요.</p>
+        </div>
+        <div class="edit-bar">
+            <button type="button" class="btn primary" @onclick="Save" disabled="@_busy">저장</button>
+            @if (Settings.IsAdmin)
+            {
+                <button type="button" class="btn ghost-danger" @onclick="Delete" disabled="@_busy">지우기</button>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public PhotoDto? Photo { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnSaved { get; set; }
+    [Parameter] public EventCallback OnDeleted { get; set; }
+
+    private string _memo = "";
+    private string _date = "";
+    private string? _error;
+    private bool _busy;
+    private bool _picked;
+    private string? _fileName;
+    private IJSObjectReference? _mod;
+    private ElementReference _file;
+    private string? _seen;
+
+    protected override void OnParametersSet()
+    {
+        if (Photo is null || _seen == Photo.Id) return;
+        _seen = Photo.Id;
+        _memo = Photo.Memo ?? "";
+        _date = Photo.TakenDate;
+        _error = null;
+        _picked = false;
+        _fileName = null;
+    }
+
+    private void Pick(ChangeEventArgs e)
+    {
+        var raw = e.Value?.ToString() ?? "";
+        var name = raw.Split('\\', '/').LastOrDefault() ?? "";
+        _fileName = string.IsNullOrWhiteSpace(name) ? null : name;
+        _picked = _fileName is not null;
+        _error = null;
+    }
+
+    private async Task Save()
+    {
+        if (Photo is null || _busy) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            int? width = null;
+            int? height = null;
+            _mod ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/uploader.js");
+            var replaced = await _mod.InvokeAsync<ReplaceResult>("replacePhotoFromInput", _file, Settings.ApiBase, Photo.Id, Settings.AccessCode, Settings.SessionToken, Settings.DeviceId);
+            if (!string.IsNullOrEmpty(replaced.Error))
+            {
+                _error = replaced.Error;
+                return;
+            }
+            if (replaced.Ok)
+            {
+                width = replaced.Width;
+                height = replaced.Height;
+                await Images.ForgetAsync(Photo.Id);
+                Photo.DisplayPruned = false;
+                Photo.HasDisplay = true;
+                Photo.HasThumb = true;
+            }
+            var saved = await Api.UpdatePhotoAsync(Photo.Id, _memo, _date, width, height);
+            Photo.Memo = saved.Memo;
+            if (!string.IsNullOrEmpty(saved.TakenDate)) Photo.TakenDate = saved.TakenDate;
+            if (!string.IsNullOrEmpty(saved.TakenAt)) Photo.TakenAt = saved.TakenAt;
+            if (!string.IsNullOrEmpty(saved.BatchId)) Photo.BatchId = saved.BatchId;
+            if (saved.Width is > 0) Photo.Width = saved.Width;
+            if (saved.Height is > 0) Photo.Height = saved.Height;
+            await OnSaved.InvokeAsync();
+            await Close();
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        catch (Exception ex) { _error = string.IsNullOrWhiteSpace(ex.Message) ? "사진을 고치지 못했어요." : ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task Delete()
+    {
+        if (Photo is null || _busy || !Settings.IsAdmin) return;
+        _busy = true;
+        try
+        {
+            await Api.DeleteAsync(Photo.Id);
+            await OnDeleted.InvokeAsync();
+            await Close();
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private Task Close()
+    {
+        _seen = null;
+        _picked = false;
+        _fileName = null;
+        return OnClose.InvokeAsync();
+    }
+
+    private sealed class ReplaceResult
+    {
+        public bool Ok { get; set; }
+        public bool Skipped { get; set; }
+        public string? Error { get; set; }
+        public int Width { get; set; }
+        public int Height { get; set; }
+    }
+}

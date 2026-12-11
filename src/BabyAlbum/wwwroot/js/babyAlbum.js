@@ -36,6 +36,28 @@ window.babyAlbum = {
   revokeUrl(url) {
     if (url) URL.revokeObjectURL(url);
   },
+  async sharePhoto(bytes, type, filename, title, url) {
+    const href = url || location.href;
+    const file = new File([bytes], filename || "photo.jpg", { type: type || "image/jpeg" });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: title || "이솔 이야기" });
+        return "shared";
+      }
+      if (navigator.share) {
+        await navigator.share({ title: title || "이솔 이야기", text: title || "", url: href });
+        return "shared";
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") return "cancelled";
+    }
+    try {
+      await navigator.clipboard.writeText(href);
+      return "copied";
+    } catch {
+      return "unsupported";
+    }
+  },
   saveBytes(bytes, filename, type) {
     const blob = new Blob([bytes], { type: type || "application/octet-stream" });
     const href = URL.createObjectURL(blob);

@@ -3,6 +3,7 @@
 @inject PhotoApi Api
 @inject IJSRuntime JS
 @inject NavigationManager Nav
+@inject AvatarBook Avatars
 
 <PageTitle>설정</PageTitle>
 
@@ -13,8 +14,33 @@
     }
 
     <label>로그인한 이름</label>
-    <p class="who-line"><span class="avatar">@Formatting.Initial(Prefs.UploaderName)</span> @Prefs.UploaderName @(Prefs.IsAdmin ? "· 관리자" : "")</p>
+    <p class="who-line"><UploaderMark Icon="@_avatar.Icon" Color="@_avatar.Color" /> @Prefs.UploaderName @(Prefs.IsAdmin ? "· 관리자" : "")</p>
     <button type="button" class="btn" @onclick="Logout">로그아웃</button>
+
+    <h2>내 아이콘</h2>
+    <p class="hint">가족 모두가 피드와 댓글에서 이 아이콘을 봐요.</p>
+    <div class="avatar-preview"><UploaderMark Icon="@_icon" Color="@_color" /> <span>@Prefs.UploaderName</span></div>
+    <div class="icon-grid" role="listbox" aria-label="아이콘">
+        @foreach (var icon in UploaderAvatars.Icons)
+        {
+            var picked = icon;
+            <button type="button" class="@(_icon == picked ? "on" : "")" style="background:@_color" @onclick="() => _icon = picked" aria-label="@picked">
+                <UploaderMark Icon="@picked" Color="transparent" />
+            </button>
+        }
+    </div>
+    <div class="color-grid" aria-label="색">
+        @foreach (var color in UploaderAvatars.Colors)
+        {
+            var picked = color;
+            <button type="button" class="swatch @(_color == picked ? "on" : "")" style="background:@picked" @onclick="() => _color = picked" aria-label="@picked"></button>
+        }
+    </div>
+    <button type="button" class="btn" @onclick="SaveAvatar" disabled="@_avatarBusy">아이콘 저장</button>
+    @if (_avatarNote is not null)
+    {
+        <p class="note">@_avatarNote</p>
+    }
 
     <h2>화면</h2>
     <div class="segment" role="radiogroup" aria-label="화면 테마">
@@ -150,11 +176,39 @@
     private MemberInfo? _picked;
     private string _rename = "";
     private string _mergeInto = "";
+    private string _icon = "bear";
+    private string _color = "#f8c9b8";
+    private bool _avatarBusy;
+    private string? _avatarNote;
+    private UploaderAvatar _avatar = UploaderAvatars.For("");
 
     protected override async Task OnInitializedAsync()
     {
+        await Avatars.LoadAsync();
+        _avatar = Avatars.Resolve(Prefs.UploaderName);
+        _icon = _avatar.Icon;
+        _color = _avatar.Color;
         await Reload();
         await LoadMembers();
+    }
+
+    private async Task SaveAvatar()
+    {
+        if (string.IsNullOrWhiteSpace(Prefs.UploaderName))
+        {
+            _avatarNote = "먼저 이름을 정해 주세요.";
+            return;
+        }
+        _avatarBusy = true;
+        _avatarNote = null;
+        try
+        {
+            await Avatars.SaveMineAsync(_icon, _color);
+            _avatar = Avatars.Resolve(Prefs.UploaderName);
+            _avatarNote = "아이콘을 저장했어요.";
+        }
+        catch (ApiException ex) { _avatarNote = ex.Message; }
+        finally { _avatarBusy = false; }
     }
 
     private async Task Reload()

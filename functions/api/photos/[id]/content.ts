@@ -1,3 +1,4 @@
+import { requireOwner } from "../../../_lib/access";
 import { api, isId, json, one } from "../../../_lib/http";
 import { getPhoto } from "../../../_lib/photos";
 
@@ -14,7 +15,14 @@ export const onRequestPut = api(async ({ params, request, env }) => {
   const id = one(params.id);
   if (!isId(id)) return json({ error: "사진을 찾지 못했어요." }, 404);
   const photo = await getPhoto(env, id);
-  if (!photo || photo.status !== "pending") return json({ error: "올릴 수 있는 사진이 아니에요." }, 404);
+  if (!photo || (photo.status !== "pending" && photo.status !== "ready")) {
+    return json({ error: "올릴 수 있는 사진이 아니에요." }, 404);
+  }
+  if (photo.status === "ready") {
+    const who = await requireOwner(env, request, photo.member_id, photo.uploader_name);
+    if (who instanceof Response) return who;
+  }
+  if (typeStartsVideo(request)) return json({ error: "영상은 올릴 수 없어요. 사진만 바꿔 주세요." }, 415);
 
   const variant = new URL(request.url).searchParams.get("variant") ?? "";
   const max = limits[variant];
@@ -43,7 +51,9 @@ export const onRequestPut = api(async ({ params, request, env }) => {
   }
 
   if (variant === "display") {
-    await env.DB.prepare(`UPDATE photos SET display_key = ?, display_bytes = ?, display_content_type = ? WHERE id = ?`)
+    await env.DB.prepare(
+      `UPDATE photos SET display_key = ?, display_bytes = ?, display_content_type = ?, display_pruned_at = NULL WHERE id = ?`,
+    )
       .bind(key, size, type, id)
       .run();
   } else if (variant === "thumb") {
@@ -57,3 +67,8 @@ export const onRequestPut = api(async ({ params, request, env }) => {
   }
   return json({ ok: true, bytes: size });
 });
+
+function typeStartsVideo(request: Request) {
+  const type = (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  return type.startsWith("video/");
+}

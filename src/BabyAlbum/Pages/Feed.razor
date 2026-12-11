@@ -5,11 +5,11 @@
 @inject IJSRuntime JS
 @inject BrowseState Browse
 @inject AlbumLibrary Library
+@inject AvatarBook Avatars
 @implements IAsyncDisposable
 
 <PageTitle>앨범</PageTitle>
 
-<ViewSwitch />
 <section class="feed">
     @if (_error is not null)
     {
@@ -35,25 +35,36 @@
         {
             var current = post;
             var photo = current.Items[IndexOf(current)];
-            <article @key="current.Key" class="card" data-group="@current.Key" data-date="@photo.TakenDate" data-count="@current.Items.Count">
+            var mark = Avatars.Resolve(photo.UploaderName);
+            <article @key="current.Key" class="card feed-card" data-group="@current.Key" data-date="@photo.TakenDate" data-count="@current.Items.Count">
                 <header class="card-top">
-                    <span class="avatar" aria-hidden="true">@Formatting.Initial(photo.UploaderName)</span>
-                    <div>
-                        <strong>@photo.UploaderName</strong>
-                        <span class="muted">@Formatting.ShortDay(photo.TakenDate)@((current.Items.Count > 1) ? $" · {current.Items.Count}장" : "")</span>
-                    </div>
+                    <UploaderMark Icon="@mark.Icon" Color="@mark.Color" />
+                    <strong class="who">@photo.UploaderName</strong>
+                    <span class="when">
+                        <span>@Formatting.ShortDay(photo.TakenDate)</span>
+                        @if (Settings.CanEdit(photo.MemberId, photo.UploaderName))
+                        {
+                            <button type="button" class="icon-btn tiny" @onclick="() => _editing = photo" aria-label="고치기"><Icon Name="pencil" /></button>
+                        }
+                    </span>
                 </header>
                 <PhotoCarousel Photos="current.Items"
                                Index="IndexOf(current)"
                                IndexChanged="i => SetIndex(current.Key, i)"
                                OnDoubleTap="() => Burst(current)"
                                Heart="@(_heartPost == current.Key)" />
-                <PhotoActions Photo="photo" OnDeleted="() => RemovePhoto(photo)" OnChanged="Refresh" />
+                <PhotoActions Photo="photo" OnComment="() => _comment = photo" OnChanged="Refresh" />
+                @if (!string.IsNullOrWhiteSpace(photo.Memo))
+                {
+                    <p class="memo">@photo.Memo</p>
+                }
             </article>
         }
     }
     <div @ref="_sentinel" class="sentinel"></div>
 </section>
+<CommentPanel PhotoId="@(_comment?.Id ?? "")" Open="@(_comment is not null)" CountChanged="OnCommentCount" OnClose="CloseComments" />
+<PhotoEditSheet Photo="_editing" OnClose="CloseEdit" OnSaved="AfterEdit" OnDeleted="AfterEditDelete" />
 
 @code {
     private readonly List<AlbumGroup> _posts = [];
@@ -67,6 +78,8 @@
     private int _burst;
     private int? _scroll;
     private string? _scrollGroup;
+    private PhotoDto? _comment;
+    private PhotoDto? _editing;
 
     [SupplyParameterFromQuery(Name = "group")]
     public string? GroupQuery { get; set; }
@@ -237,6 +250,29 @@
     }
 
     private Task Refresh() => Task.CompletedTask;
+
+    private void OnCommentCount(int count)
+    {
+        if (_comment is null) return;
+        _comment.CommentCount = count;
+    }
+
+    private void CloseComments() => _comment = null;
+
+    private void CloseEdit() => _editing = null;
+
+    private void AfterEdit()
+    {
+        Rebuild();
+        StateHasChanged();
+    }
+
+    private void AfterEditDelete()
+    {
+        if (_editing is not null) Browse.Remove(_editing.Id);
+        _editing = null;
+        Rebuild();
+    }
 
     private void RemovePhoto(PhotoDto photo)
     {

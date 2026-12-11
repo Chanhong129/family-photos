@@ -5,12 +5,21 @@
 @inject ViewerState Viewer
 @inject UploadHub Hub
 @inject PhotoApi Api
+@inject BrowseState Browse
+@inject AvatarBook Avatars
+@inject ToastBus Toasts
 @inject IJSRuntime JS
 
 <div class="shell">
     <header class="topbar">
         <div class="topbar-inner">
-            @if (ShowBack)
+            @if (FeedPage)
+            {
+                <button type="button" class="icon-btn" @onclick="LeaveFeed" aria-label="뒤로">
+                    <Icon Name="back" />
+                </button>
+            }
+            else if (ShowBack)
             {
                 <button type="button" class="icon-btn" @onclick="Back" aria-label="뒤로">
                     <Icon Name="back" />
@@ -62,7 +71,7 @@
     {
         <nav class="bottomnav" aria-label="이동">
             <div class="bottomnav-inner">
-                <a href="/" class="@(AlbumTab ? "active" : "")">
+                <a href="@AlbumHref" class="@(AlbumTab ? "active" : "")">
                     <Icon Name="calendar" />
                     <span>앨범</span>
                 </a>
@@ -84,6 +93,10 @@
     }
 
     <PhotoViewer />
+    @if (Toasts.Message is not null)
+    {
+        <p class="toast" role="status">@Toasts.Message</p>
+    }
 </div>
 
 @code {
@@ -104,6 +117,9 @@
     private bool RecordTab => PathOnly is "/moments" or "/growth";
     private bool ShowTabs => AlbumTab || RecordTab || PathOnly == "/recap";
     private bool ShowBack => !ShowTabs;
+    private bool FeedPage => PathOnly == "/feed";
+    private string AlbumHref => FeedPage ? FeedOrigin.BackTarget(Browse.FeedFrom) : "/";
+    private string _path = "/";
     private bool ShowAge => ShowTabs;
     private string Title => Settings.AppName;
 
@@ -115,10 +131,13 @@
 
     protected override void OnInitialized()
     {
-        Nav.LocationChanged += OnChanged;
+        _path = PathOnly;
+        Nav.LocationChanged += OnNav;
         Settings.Changed += OnChanged;
         Viewer.Changed += OnViewer;
         Hub.Changed += OnChanged;
+        Toasts.Changed += OnChanged;
+        Avatars.Changed += OnChanged;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -137,7 +156,16 @@
             }
             catch (ApiException) { }
             await Hub.ResumeIfNeededAsync();
+            await Avatars.LoadAsync();
         }
+    }
+
+    private void OnNav(object? sender, LocationChangedEventArgs e)
+    {
+        var next = PathOnly;
+        if (next == "/feed") Browse.FeedFrom = FeedOrigin.Remember(Browse.FeedFrom, _path);
+        _path = next;
+        OnChanged();
     }
 
     private void OnViewer()
@@ -150,8 +178,6 @@
         if (!Viewer.IsOpen) Viewer.HistoryPushed = false;
         OnChanged();
     }
-
-    private void OnChanged(object? sender, LocationChangedEventArgs e) => OnChanged();
 
     private void OnChanged()
     {
@@ -183,12 +209,16 @@
 
     private async Task Back() => await JS.InvokeVoidAsync("babyAlbum.back");
 
+    private void LeaveFeed() => Nav.NavigateTo(FeedOrigin.BackTarget(Browse.FeedFrom));
+
     public void Dispose()
     {
-        Nav.LocationChanged -= OnChanged;
+        Nav.LocationChanged -= OnNav;
         Settings.Changed -= OnChanged;
         Viewer.Changed -= OnViewer;
         Hub.Changed -= OnChanged;
+        Toasts.Changed -= OnChanged;
+        Avatars.Changed -= OnChanged;
         _self?.Dispose();
     }
 }
