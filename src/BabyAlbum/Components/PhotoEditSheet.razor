@@ -24,19 +24,23 @@
             {
                 <p class="error">@_error</p>
             }
-            <label>메모</label>
-            <input @bind="_memo" maxlength="140" placeholder="짧은 메모 (선택)" />
-            <label>찍은 날짜</label>
-            <input type="date" value="@_date" @onchange="e => _date = e.Value?.ToString() ?? _date" />
-            <label>사진 바꾸기</label>
-            <input @ref="_file" type="file" accept="image/*,.heic,.heif" @onchange="Pick" />
-            <p class="hint">사진은 한 장만 바꿀 수 있어요. 영상은 올리지 않아요.</p>
+            <label class="edit-label" for="edit-memo">메모</label>
+            <input id="edit-memo" class="edit-field" @bind="_memo" maxlength="140" placeholder="짧은 메모 (선택)" />
+            <label class="edit-label" for="edit-date">찍은 날짜</label>
+            <input id="edit-date" class="edit-field" type="date" value="@_date" @onchange="e => _date = e.Value?.ToString() ?? _date" />
+            <span class="edit-label">사진 바꾸기</span>
+            <label class="file-chip">
+                <Icon Name="plus" />
+                <span>@(_picked && !string.IsNullOrEmpty(_fileName) ? _fileName : "다른 사진 고르기")</span>
+                <input @ref="_file" class="sr-only" type="file" accept="image/*,.heic,.heif" @onchange="Pick" />
+            </label>
+            <p class="edit-hint">사진은 한 장만 바꿀 수 있어요. 영상은 올리지 않아요.</p>
         </div>
         <div class="edit-bar">
             <button type="button" class="btn primary" @onclick="Save" disabled="@_busy">저장</button>
             @if (Settings.IsAdmin)
             {
-                <button type="button" class="btn danger" @onclick="Delete" disabled="@_busy">지우기</button>
+                <button type="button" class="btn ghost-danger" @onclick="Delete" disabled="@_busy">지우기</button>
             }
         </div>
     </section>
@@ -53,6 +57,7 @@
     private string? _error;
     private bool _busy;
     private bool _picked;
+    private string? _fileName;
     private IJSObjectReference? _mod;
     private ElementReference _file;
     private string? _seen;
@@ -65,11 +70,15 @@
         _date = Photo.TakenDate;
         _error = null;
         _picked = false;
+        _fileName = null;
     }
 
-    private void Pick(ChangeEventArgs _)
+    private void Pick(ChangeEventArgs e)
     {
-        _picked = true;
+        var raw = e.Value?.ToString() ?? "";
+        var name = raw.Split('\\', '/').LastOrDefault() ?? "";
+        _fileName = string.IsNullOrWhiteSpace(name) ? null : name;
+        _picked = _fileName is not null;
         _error = null;
     }
 
@@ -131,6 +140,7 @@
     {
         _seen = null;
         _picked = false;
+        _fileName = null;
         return OnClose.InvokeAsync();
     }
 
