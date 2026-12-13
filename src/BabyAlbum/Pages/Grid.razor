@@ -13,7 +13,7 @@
 @if (_photos.Count > 0)
 {
     <div class="grid-select-row">
-        <button type="button" class="text-btn" @onclick="BeginSelect">선택</button>
+        <button type="button" class="text-btn" @onclick="BeginSelect">지우기</button>
     </div>
 }
 <section class="@(_selecting ? "picking" : null)">
@@ -66,7 +66,7 @@
     <div class="select-bar">
         <strong>@(_picked.Count)장 선택됨</strong>
         <button type="button" class="btn" @onclick="CancelSelect">취소</button>
-        <button type="button" class="btn danger" @onclick="AskDelete" disabled="@(_picked.Count == 0)">선택 삭제</button>
+        <button type="button" class="btn danger" @onclick="AskDelete" disabled="@(!DeletePick.CanCommit(_picked.Count))">@(_picked.Count)장 지우기</button>
     </div>
 }
 @if (_confirm)

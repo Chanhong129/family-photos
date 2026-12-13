@@ -18,7 +18,7 @@
     </div>
     @if (_table is not null)
     {
-        <GrowthChart Table="_table" Entries="_items" Birth="@Settings.BirthDate" Metric="@_metric" SelectedDate="@_selectedDate" SelectedDateChanged="OnSelected" />
+        <GrowthChart Table="_table" Entries="_items" Birth="@Settings.BirthDate" Metric="@_metric" Focus="@_focus" FocusChanged="OnFocus" />
     }
     <h2>기록</h2>
     <ul class="timeline growth-timeline">
@@ -80,7 +80,7 @@
     private WhoTable? _table;
     private readonly List<GrowthEntry> _items = [];
     private string _metric = "height";
-    private string? _selectedDate;
+    private ChartFocus? _focus;
     private string? _error;
     private string? _editing;
     private string _date = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
@@ -175,11 +175,13 @@
         catch (ApiException ex) { _error = ex.Message; }
     }
 
-    private void CloseTip() => _selectedDate = null;
+    private void CloseTip() => _focus = null;
 
-    private Task OnSelected(string? date)
+    private Task OnFocus(ChartFocus focus)
     {
-        _selectedDate = GrowthSelection.Keep(date, _metric);
+        _focus = focus.Recorded
+            ? focus with { Date = GrowthSelection.Keep(focus.Date, _metric) }
+            : focus;
         return Task.CompletedTask;
     }
 
@@ -195,7 +197,7 @@
     }
 
     [JSInvokable]
-    public void DismissTip() => _selectedDate = null;
+    public void DismissTip() => _focus = null;
 
     public async ValueTask DisposeAsync()
     {

@@ -430,6 +430,13 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
 }
 .pick-mark.on { background: var(--accent); }
+.delete-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.delete-grid button {
+  position: relative; aspect-ratio: 1; padding: 0; border: 0; border-radius: 12px;
+  overflow: hidden; background: #1a1412;
+}
+.delete-grid button.locked { opacity: 0.4; }
+.delete-grid button.on { box-shadow: inset 0 0 0 3px var(--accent); }
 .pick-mark.on::after {
   content: "";
   position: absolute; left: 6px; top: 3px;
@@ -763,6 +770,7 @@ html.dark .upload-date::-webkit-calendar-picker-indicator { filter: invert(1) br
 .sheet-grab { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 0.85rem 0.6rem 0.35rem; flex-shrink: 0; }
 .sheet-grab strong { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; }
 .sheet-grab .icon-btn { margin-left: auto; }
+.sheet-grab .icon-btn.lead { margin-left: 0; margin-right: auto; }
 .grab { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); width: 36px; height: 4px; border-radius: 99px; background: var(--line); }
 .sheet-list { overflow: auto; padding: 0.4rem 1rem 0.6rem; display: grid; gap: 0.7rem; }
 .sheet-compose { position: sticky; bottom: 0; padding: 0.55rem 0.8rem calc(0.7rem + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }

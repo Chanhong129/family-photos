@@ -1,17 +1,50 @@
 @inject PhotoApi Api
 @inject LocalSettings Settings
 @inject ImageCache Images
+@inject BrowseState Browse
 @inject IJSRuntime JS
 
 @if (Photo is not null)
 {
     <div class="sheet-scrim" @onclick="Close"></div>
-    <section class="edit-sheet" role="dialog" aria-label="사진 고치기" @onclick:stopPropagation="true">
+    <section class="edit-sheet" role="dialog" aria-label="@(_deleting ? "사진 지우기" : "사진 고치기")" @onclick:stopPropagation="true">
         <header class="sheet-grab">
             <span class="grab" aria-hidden="true"></span>
-            <strong>사진 고치기</strong>
-            <button type="button" class="icon-btn" @onclick="Close" aria-label="닫기"><Icon Name="close" /></button>
+            @if (_deleting)
+            {
+                <button type="button" class="icon-btn lead" @onclick="CancelDeleting" aria-label="뒤로"><Icon Name="back" /></button>
+                <strong>사진 지우기</strong>
+                <span></span>
+            }
+            else
+            {
+                <strong>사진 고치기</strong>
+                <button type="button" class="icon-btn" @onclick="Close" aria-label="닫기"><Icon Name="close" /></button>
+            }
         </header>
+        @if (_deleting)
+        {
+            <div class="edit-body">
+                <div class="delete-grid">
+                    @foreach (var item in _photos)
+                    {
+                        var photo = item;
+                        var allowed = Settings.CanDelete(photo.MemberId, photo.UploaderName);
+                        var on = _deleteIds.Contains(photo.Id);
+                        <button type="button" class="@(allowed ? null : "locked") @(on ? "on" : null)" disabled="@(!allowed)" @onclick="() => ToggleDelete(photo)">
+                            <AuthImage PhotoId="@photo.Id" Variant="thumb" Alt="" />
+                            <span class="pick-mark @(on ? "on" : null)" aria-hidden="true"></span>
+                        </button>
+                    }
+                </div>
+            </div>
+            <div class="edit-bar">
+                <button type="button" class="btn" @onclick="CancelDeleting">취소</button>
+                <button type="button" class="btn danger" @onclick="AskConfirm" disabled="@(!DeletePick.CanCommit(_deleteIds.Count) || _busy)">@(_deleteIds.Count)장 지우기</button>
+            </div>
+        }
+        else
+        {
         <div class="edit-body">
             @if (_photos.Count > 1)
             {
@@ -54,17 +87,18 @@
         </div>
         <div class="edit-bar">
             <button type="button" class="btn primary" @onclick="Save" disabled="@_busy">저장</button>
-            @if (Active is { } current && Settings.CanDelete(current.MemberId, current.UploaderName))
+            @if (_photos.Any(item => Settings.CanDelete(item.MemberId, item.UploaderName)))
             {
                 <button type="button" class="btn ghost-danger" @onclick="AskDelete" disabled="@_busy">지우기</button>
             }
         </div>
+        }
     </section>
     @if (_confirmDelete)
     {
         <div class="confirm-scrim" @onclick="CancelDelete"></div>
         <section class="confirm-dialog" role="alertdialog" aria-modal="true" aria-label="사진 지우기" @onclick:stopPropagation="true">
-            <strong>이 사진을 지울까요?</strong>
+            <strong>선택한 @(_deleteIds.Count)장의 사진을 지울까요?</strong>
             <p>지운 사진은 되돌릴 수 없어요.</p>
             <div class="confirm-actions">
                 <button type="button" class="btn" @onclick="CancelDelete">취소</button>
@@ -95,6 +129,8 @@
     private string _activeId = "";
     private bool _orderDirty;
     private bool _confirmDelete;
+    private bool _deleting;
+    private readonly List<string> _deleteIds = [];
     private PhotoDto? Active => _photos.FirstOrDefault(item => item.Id == _activeId);
     private bool _bound;
     private readonly List<PhotoDto> _photos = [];
@@ -234,7 +270,31 @@
 
     private void AskDelete()
     {
-        if (_busy || string.IsNullOrEmpty(_activeId)) return;
+        if (_busy) return;
+        _deleting = true;
+        _confirmDelete = false;
+        _deleteIds.Clear();
+        if (Active is { } photo && Settings.CanDelete(photo.MemberId, photo.UploaderName))
+            _deleteIds.Add(photo.Id);
+    }
+
+    private void CancelDeleting()
+    {
+        _deleting = false;
+        _confirmDelete = false;
+        _deleteIds.Clear();
+    }
+
+    private void ToggleDelete(PhotoDto photo)
+    {
+        var next = DeletePick.Toggle(_deleteIds, photo.Id, Settings.CanDelete(photo.MemberId, photo.UploaderName));
+        _deleteIds.Clear();
+        _deleteIds.AddRange(next);
+    }
+
+    private void AskConfirm()
+    {
+        if (!DeletePick.CanCommit(_deleteIds.Count) || _busy) return;
         _confirmDelete = true;
     }
 
@@ -242,19 +302,31 @@
 
     private async Task ConfirmDelete()
     {
+        if (_busy || !DeletePick.CanCommit(_deleteIds.Count)) return;
         _confirmDelete = false;
-        await Delete();
-    }
-
-    private async Task Delete()
-    {
-        if (Photo is null || _busy || !Settings.IsAdmin || string.IsNullOrEmpty(_activeId)) return;
         _busy = true;
+        _error = null;
         try
         {
-            await Api.DeleteAsync(_activeId);
-            await OnDeleted.InvokeAsync();
-            await Close();
+            foreach (var id in _deleteIds.ToList())
+            {
+                var photo = _photos.FirstOrDefault(item => item.Id == id);
+                if (photo is null || !Settings.CanDelete(photo.MemberId, photo.UploaderName)) continue;
+                await Api.DeleteAsync(id);
+                Browse.Remove(id);
+                _photos.RemoveAll(item => item.Id == id);
+                _deleteIds.Remove(id);
+            }
+            _deleting = false;
+            if (_photos.Count == 0)
+            {
+                await OnDeleted.InvokeAsync();
+                await Close();
+                return;
+            }
+            if (_photos.All(item => item.Id != _activeId))
+                Activate(_photos[0].Id, stash: false);
+            await OnSaved.InvokeAsync();
         }
         catch (ApiException ex) { _error = ex.Message; }
         finally { _busy = false; }

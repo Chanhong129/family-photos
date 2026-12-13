@@ -19,7 +19,7 @@
             @foreach (var entry in Entries)
             {
                 if (Point(entry) is not { } dot) continue;
-                <circle cx="@Px(dot.X)" cy="@Px(dot.Y)" r="3.5" class="dot @(entry.MeasuredOn == SelectedDate ? "on" : "")" />
+                <circle cx="@Px(dot.X)" cy="@Px(dot.Y)" r="3.5" class="dot @(Focus is { Recorded: true } mark && mark.Date == entry.MeasuredOn ? "on" : "")" />
             }
             @if (_tip is not null)
             {
@@ -33,8 +33,20 @@
         @MonthLabel
     </svg>
     <div class="growth-summary">
-        <span>이솔</span>
-        <strong>@Summary</strong>
+        @if (_tip is { HasValue: true })
+        {
+            <span>이솔</span>
+            <strong>@_tip.Summary</strong>
+        }
+        else if (_tip is not null)
+        {
+            <span>@_tip.Date</span>
+        }
+        else
+        {
+            <span>이솔</span>
+            <strong>@LatestSummary</strong>
+        }
     </div>
     @if (_tip is not null)
     {
@@ -53,8 +65,8 @@
     [Parameter] public IReadOnlyList<GrowthEntry> Entries { get; set; } = [];
     [Parameter] public DateOnly Birth { get; set; }
     [Parameter] public string Metric { get; set; } = "height";
-    [Parameter] public string? SelectedDate { get; set; }
-    [Parameter] public EventCallback<string?> SelectedDateChanged { get; set; }
+    [Parameter] public ChartFocus? Focus { get; set; }
+    [Parameter] public EventCallback<ChartFocus> FocusChanged { get; set; }
 
     private ElementReference _svg;
     private long _pid = -1;
@@ -64,7 +76,7 @@
 
     protected override void OnParametersSet()
     {
-        _tip = string.IsNullOrWhiteSpace(SelectedDate) ? null : TipFor(SelectedDate);
+        _tip = Focus is { } focus ? TipFor(focus) : null;
     }
 
     private WhoSeries? Series => Metric switch
@@ -83,11 +95,10 @@
         _ => "키 (cm)",
     };
 
-    private string Summary
+    private string LatestSummary
     {
         get
         {
-            if (_tip is not null) return _tip.Summary;
             GrowthEntry? latest = null;
             foreach (var entry in Entries)
             {
@@ -194,29 +205,54 @@
             plotted.Add(entry);
             xs.Add(dot.X);
         }
-        var index = GrowthPick.Nearest(xs, vx);
-        if (index < 0) return;
-        var snapped = plotted[index];
-        if (snapped.MeasuredOn == SelectedDate) return;
-        await SelectedDateChanged.InvokeAsync(snapped.MeasuredOn);
+        var focus = GrowthPick.At(vx, xs, plotted.Select(item => item.MeasuredOn).ToList(), plotted.Select(item => Months(ParseDay(item.MeasuredOn))).ToList());
+        if (Focus is { } current && GrowthPick.Same(current, focus)) return;
+        await FocusChanged.InvokeAsync(focus);
     }
 
-    private Tip? TipFor(string date)
+    private static DateOnly ParseDay(string iso) =>
+        DateOnly.TryParse(iso, out var day) ? day : default;
+
+    private Tip? TipFor(ChartFocus focus)
     {
-        if (Table is null || Series is null || !DateOnly.TryParse(date, out var day)) return null;
-        var at = Months(day);
-        var vx = X(Math.Clamp(at, 0, 24));
-        var entry = Entries.FirstOrDefault(item => item.MeasuredOn == date);
-        var recorded = entry is null ? null : Value(entry);
+        if (Table is null || Series is null) return null;
+        double at;
+        string heading;
+        double? recorded = null;
+        var showChild = false;
+        if (focus.Recorded && DateOnly.TryParse(focus.Date, out var recordedDay))
+        {
+            at = Months(recordedDay);
+            heading = Formatting.DayHeading(focus.Date!);
+            var entry = Entries.FirstOrDefault(item => item.MeasuredOn == focus.Date);
+            recorded = entry is null ? null : Value(entry);
+            showChild = true;
+        }
+        else
+        {
+            at = Math.Clamp(focus.Months, 0, 24);
+            var day = GrowthPick.DateFor(Birth, at);
+            heading = GrowthPick.Caption(day, at);
+        }
+        var vx = X(at);
         var refs = Refs(at);
         var place = vx > 180 ? "right:8px; top:2.6rem;" : "left:58px; top:2.6rem;";
-        var summary = recorded is double value ? Describe(date, value) : "이 날짜 기록 없음";
-        var rows = new List<TipRow> { new("이솔", summary, true) };
+        var rows = new List<TipRow>();
+        string summary;
+        if (showChild)
+        {
+            summary = recorded is double value ? Describe(focus.Date!, value) : "이 날짜 기록 없음";
+            rows.Add(new TipRow("이솔", summary, true));
+        }
+        else
+        {
+            summary = heading;
+        }
         rows.Add(new TipRow("상위 3%", $"{refs.P97:0.#}{Unit}"));
         rows.Add(new TipRow("중위 50%", $"{refs.P50:0.#}{Unit}"));
         rows.Add(new TipRow("하위 97%", $"{refs.P3:0.#}{Unit}"));
         var markerY = recorded is double y ? Y(y) : Y(refs.P50);
-        return new Tip(vx, markerY, place, Formatting.DayHeading(date), summary, recorded is not null, rows);
+        return new Tip(vx, markerY, place, heading, summary, recorded is not null, rows);
     }
 
     private string Describe(string date, double value)
