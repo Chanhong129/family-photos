@@ -263,9 +263,18 @@
             _suppressClick = false;
             return;
         }
-        Browse.SelectDay(iso);
-        if (info is null || info.Count < 1) return;
-        Nav.NavigateTo($"/feed?date={Uri.EscapeDataString(iso)}");
+        var hasPhotos = info is { Count: > 0 };
+        switch (CalendarTap.Next(Browse.SelectedDay, iso, hasPhotos))
+        {
+            case CalendarTap.Result.Select:
+                Browse.SelectDay(iso);
+                return;
+            case CalendarTap.Result.Stay:
+                return;
+            default:
+                Nav.NavigateTo($"/feed?date={Uri.EscapeDataString(iso)}");
+                return;
+        }
     }
 
     private async Task Down(PointerEventArgs e)

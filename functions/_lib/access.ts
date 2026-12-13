@@ -56,6 +56,19 @@ export function canEdit(actor: Actor, ownerId: string | null | undefined, legacy
   return false;
 }
 
+export function normName(value: string | null | undefined): string {
+  return (value ?? "").trim().replace(/\s+/g, " ");
+}
+
+/** 관리자는 모두, 그 외에는 같은 구성원이거나 올린 사람 이름이 같을 때만 지울 수 있습니다. */
+export function canDeletePhoto(actor: Actor, ownerId: string | null | undefined, uploaderName: string | null | undefined): boolean {
+  if (actor.admin) return true;
+  if (ownerId && ownerId === actor.id) return true;
+  const mine = normName(actor.name);
+  const theirs = normName(uploaderName);
+  return mine.length > 0 && mine === theirs;
+}
+
 async function sha256Hex(value: string): Promise<string> {
   const bits = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(bits)].map((byte) => byte.toString(16).padStart(2, "0")).join("");

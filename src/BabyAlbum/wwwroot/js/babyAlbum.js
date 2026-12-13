@@ -29,6 +29,20 @@ window.babyAlbum = {
   saveCode(code) { localStorage.setItem("ba-code", code || ""); },
   forgetCode() { localStorage.removeItem("ba-code"); },
   setIntroSeen() { localStorage.setItem("ba-intro", "1"); },
+  bindOutside(selector, dotnet) {
+    this.unbindOutside();
+    this._outside = (event) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest(selector)) return;
+      dotnet.invokeMethodAsync("DismissTip");
+    };
+    document.addEventListener("pointerdown", this._outside, true);
+  },
+  unbindOutside() {
+    if (!this._outside) return;
+    document.removeEventListener("pointerdown", this._outside, true);
+    this._outside = null;
+  },
   objectUrl(bytes, type) {
     const blob = new Blob([bytes], { type: type || "image/jpeg" });
     return URL.createObjectURL(blob);

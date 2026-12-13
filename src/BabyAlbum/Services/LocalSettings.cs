@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using BabyAlbum.Logic;
 using BabyAlbum.Models;
 
 namespace BabyAlbum.Services;
@@ -49,6 +50,9 @@ public sealed class LocalSettings
         IsAdmin
         || (!string.IsNullOrEmpty(ownerMemberId) && string.Equals(ownerMemberId, MemberId, StringComparison.OrdinalIgnoreCase))
         || (string.IsNullOrEmpty(ownerMemberId) && !string.IsNullOrEmpty(legacyName) && legacyName == UploaderName);
+
+    public bool CanDelete(string? ownerMemberId, string? uploaderName) =>
+        PhotoAccess.CanDelete(IsAdmin, MemberId, UploaderName, ownerMemberId, uploaderName);
 
     public void ApplySession(SessionState state)
     {

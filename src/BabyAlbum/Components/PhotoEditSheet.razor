@@ -54,7 +54,7 @@
         </div>
         <div class="edit-bar">
             <button type="button" class="btn primary" @onclick="Save" disabled="@_busy">저장</button>
-            @if (Settings.IsAdmin)
+            @if (Active is { } current && Settings.CanDelete(current.MemberId, current.UploaderName))
             {
                 <button type="button" class="btn ghost-danger" @onclick="AskDelete" disabled="@_busy">지우기</button>
             }
@@ -95,6 +95,7 @@
     private string _activeId = "";
     private bool _orderDirty;
     private bool _confirmDelete;
+    private PhotoDto? Active => _photos.FirstOrDefault(item => item.Id == _activeId);
     private bool _bound;
     private readonly List<PhotoDto> _photos = [];
     private readonly Dictionary<string, Draft> _drafts = new(StringComparer.Ordinal);

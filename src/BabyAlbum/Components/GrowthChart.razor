@@ -186,19 +186,18 @@
     {
         if (Table is null || Series is null || _width <= 0) return;
         var vx = Math.Clamp((clientX - _left) / _width * 320, 36, 308);
-        GrowthEntry? snapped = null;
-        var best = 18d;
+        var plotted = new List<GrowthEntry>();
+        var xs = new List<double>();
         foreach (var entry in Entries)
         {
             if (Point(entry) is not { } dot) continue;
-            var gap = Math.Abs(dot.X - vx);
-            if (gap < best)
-            {
-                best = gap;
-                snapped = entry;
-            }
+            plotted.Add(entry);
+            xs.Add(dot.X);
         }
-        if (snapped is null || snapped.MeasuredOn == SelectedDate) return;
+        var index = GrowthPick.Nearest(xs, vx);
+        if (index < 0) return;
+        var snapped = plotted[index];
+        if (snapped.MeasuredOn == SelectedDate) return;
         await SelectedDateChanged.InvokeAsync(snapped.MeasuredOn);
     }
 

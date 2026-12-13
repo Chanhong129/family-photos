@@ -157,7 +157,6 @@
                 Settings.ApplyFamily(family.BirthDate, family.ChildName);
             }
             catch (ApiException) { }
-            await Hub.ResumeIfNeededAsync();
             await Avatars.LoadAsync();
         }
     }
