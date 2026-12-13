@@ -132,6 +132,7 @@
     protected override void OnInitialized()
     {
         _path = PathOnly;
+        Browse.Page = _path;
         Nav.LocationChanged += OnNav;
         Settings.Changed += OnChanged;
         Viewer.Changed += OnViewer;
@@ -142,6 +143,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        Browse.Page = PathOnly;
         if (_popBound) return;
         _popBound = true;
         _self = DotNetObjectReference.Create(this);
@@ -201,7 +203,11 @@
     }
 
     [JSInvokable]
-    public void OnFabPicked() => Nav.NavigateTo("/upload");
+    public void OnFabPicked()
+    {
+        Browse.UploadFrom = PathOnly;
+        Nav.NavigateTo("/upload");
+    }
 
     private void OpenDrawer() => _drawer = true;
 

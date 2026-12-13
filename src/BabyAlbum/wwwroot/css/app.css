@@ -342,6 +342,15 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
 }
 .day:has(.moment-badge) .birth-mark { bottom: 1.05rem; }
 .day.today { z-index: 2; box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
+.day.selected::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 3px var(--accent);
+  pointer-events: none;
+  z-index: 3;
+}
 .day.birth .num { background: var(--accent); color: var(--accent-ink); }
 .day.out { opacity: 0.38; }
 .days.dim { opacity: 0.55; }
@@ -501,9 +510,22 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
   background: color-mix(in srgb, var(--bg-2) 80%, transparent);
 }
 .drop.is-drag { background: color-mix(in srgb, var(--accent) 16%, var(--bg-2)); }
-.check { display: flex; gap: 0.6rem; align-items: flex-start; }
-.check input { width: auto; margin-top: 0.25rem; }
-.check em { display: block; color: var(--muted); font-style: normal; font-size: 0.85rem; }
+.check { display: flex; gap: 0.7rem; align-items: flex-start; padding: 0.15rem 0 0.1rem; }
+.check input { width: 1.25rem; height: 1.25rem; margin-top: 0.15rem; accent-color: var(--accent); flex: none; }
+.check strong { display: block; }
+.check em { display: block; color: var(--muted); font-style: normal; font-size: 0.85rem; margin-top: 0.15rem; }
+.upload-date {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, var(--line));
+  background: var(--bg-2);
+  color: var(--ink);
+  padding: 0.65rem 0.85rem;
+  color-scheme: inherit;
+}
+.upload-date:disabled { opacity: 0.55; }
+html.dark .upload-date::-webkit-calendar-picker-indicator { filter: invert(1) brightness(1.6); opacity: 1; }
 .who-line { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
 .queue { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.7rem; }
 .queue li {
@@ -840,6 +862,25 @@ html.dark .edit-sheet input[type="date"]::-webkit-calendar-picker-indicator {
   color: var(--danger);
   border: 1px solid color-mix(in srgb, var(--danger) 60%, var(--line));
 }
+.confirm-scrim { position: fixed; inset: 0; z-index: 70; background: rgba(20, 12, 8, 0.5); }
+.confirm-dialog {
+  position: fixed;
+  z-index: 71;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  width: min(320px, calc(100% - 32px));
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 18px;
+  padding: 1.15rem 1rem 1rem;
+  box-shadow: var(--shadow);
+}
+.confirm-dialog strong { display: block; text-align: center; font-size: 1.05rem; }
+.confirm-dialog p { text-align: center; color: var(--muted); margin: 0.4rem 0 1rem; line-height: 1.45; }
+.confirm-actions { display: flex; gap: 0.55rem; }
+.confirm-actions .btn { flex: 1; min-height: 48px; border-radius: 14px; }
+.confirm-actions .btn.danger { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 .avatar-preview { display: flex; align-items: center; gap: 0.6rem; margin: 0.4rem 0 0.6rem; }
 .icon-grid, .color-grid { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.35rem 0 0.6rem; }
 .icon-grid button, .swatch { width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center; padding: 0; }
@@ -855,8 +896,23 @@ html.dark .edit-sheet input[type="date"]::-webkit-calendar-picker-indicator {
 .chart-wrap { position: relative; }
 .chart-axis { font-size: 0.85rem; color: var(--muted); margin-bottom: 0.25rem; }
 .chart text.unit { font-size: 14px; font-weight: 700; }
-.chart .cross { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 3 3; }
+.chart .cross { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.chart .now { stroke: var(--ink); stroke-width: 1.25; stroke-dasharray: 1.5 3.5; }
 .chart .marker { fill: var(--accent); stroke: white; stroke-width: 1.5; }
+.chart .dot.on { stroke: white; stroke-width: 1.5; }
+.chart text.now-label { fill: var(--ink); font-size: 10px; font-weight: 700; }
+.growth-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.45rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-2));
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+}
+.growth-summary strong { color: var(--accent); font-variant-numeric: tabular-nums; }
 .chart-tip {
   position: absolute; z-index: 2; width: max-content; max-width: calc(100% - 16px);
   background: var(--ink); color: var(--bg); border-radius: 12px; padding: 0.4rem 0.55rem;
@@ -972,7 +1028,7 @@ html.dark .fab {
 .chart line, .chart polyline { fill: none; stroke: var(--muted); stroke-width: 1.4; }
 .chart polyline.mid { stroke: var(--accent); stroke-width: 2; }
 .chart .dot { fill: var(--accent); }
-.chart text { fill: var(--muted); font-size: 11px; }
+.chart text { fill: var(--muted); font-size: 11px; font-family: inherit; }
 .sheet { display: grid; gap: 0.7rem; }
 .sheet input { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); padding: 0.55rem 0.75rem; }
 .timeline { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.7rem; }

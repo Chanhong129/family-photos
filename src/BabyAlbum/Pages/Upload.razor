@@ -8,6 +8,17 @@
 <PageTitle>사진 올리기</PageTitle>
 
 <section class="upload">
+    <label class="check">
+        <input type="checkbox" checked="@_useCapture" @onchange="ToggleCapture" />
+        <span>
+            <strong>사진 촬영 날짜로 올리기</strong>
+            <em>체크하면 각 사진의 촬영 날짜를 그대로 써요.</em>
+        </span>
+    </label>
+    <label for="upload-date">올릴 날짜</label>
+    <input id="upload-date" class="upload-date" type="date" value="@_manualDate" disabled="@_useCapture" @onchange="ManualDateChanged" />
+    <p class="hint">@(_useCapture ? "촬영 날짜가 없는 사진은 위의 날짜를 써요." : "고른 사진은 모두 이 날짜로 올라가요.")</p>
+
     <p class="lead">여러 장을 한 번에 고르거나, 바탕화면에서는 이 칸으로 끌어다 놓으세요. 올리기 전에 긴 변 2,000px, 300KB 안팎으로 줄입니다.</p>
 
     <p class="who-line"><span class="avatar">@Formatting.Initial(Settings.UploaderName)</span> @Settings.UploaderName 님으로 올려요.</p>
@@ -42,7 +53,14 @@
                     {
                         <label class="sr-only" for="@($"memo-{item.Id}")">메모</label>
                         <input id="@($"memo-{item.Id}")" maxlength="140" placeholder="짧은 메모 (선택)" value="@item.Memo" @oninput="e => Memo(item, e)" disabled="@(item.Status != "ready")" />
-                        <input type="date" value="@item.TakenDate" @onchange="e => Date(item, e)" disabled="@(item.Status != "ready")" aria-label="찍은 날짜" />
+                        @if (_useCapture)
+                        {
+                            <input type="date" value="@item.TakenDate" @onchange="e => Date(item, e)" disabled="@(item.Status != "ready")" aria-label="찍은 날짜" />
+                            @if (string.IsNullOrEmpty(item.ExifDate))
+                            {
+                                <p class="muted">촬영 날짜 없음</p>
+                            }
+                        }
                         @if (item.Status == "uploading")
                         {
                             <div class="progress" aria-hidden="true"><span style="width:@(item.Progress)%"></span></div>
@@ -78,6 +96,8 @@
     private IJSObjectReference? _mod;
     private DotNetObjectReference<Upload>? _self;
     private string _name = "";
+    private bool _useCapture = true;
+    private string _manualDate = "";
     private bool _running;
     private string? _error;
     private bool _bound;
@@ -88,7 +108,16 @@
 
     private string NameNow => string.IsNullOrWhiteSpace(Settings.UploaderName) ? _name.Trim() : Settings.UploaderName;
 
-    protected override void OnInitialized() => _name = Settings.UploaderName;
+    protected override void OnInitialized()
+    {
+        _name = Settings.UploaderName;
+        var from = string.IsNullOrWhiteSpace(Browse.UploadFrom) ? Browse.Page : Browse.UploadFrom;
+        Browse.UploadFrom = "";
+        var today = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+        var choice = UploadDefaults.For(from, Browse.SelectedDay, today);
+        _useCapture = choice.UseCaptureDate;
+        _manualDate = choice.ManualDate;
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -109,22 +138,51 @@
     }
 
     [JSInvokable]
-    public Task OnFilesAdded(JsFileItem[] files)
+    public async Task OnFilesAdded(JsFileItem[] files)
     {
         foreach (var file in files)
         {
-            _items.Add(new QueuedFile
+            var item = new QueuedFile
             {
                 Id = file.Id,
                 Name = file.Name,
                 PreviewUrl = file.PreviewUrl,
-                TakenDate = string.IsNullOrWhiteSpace(file.TakenDate) ? DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd") : file.TakenDate,
+                ExifDate = file.ExifDate,
+                TakenDate = UploadDefaults.Effective(file.ExifDate, _useCapture, _manualDate, Today()),
                 Error = file.Error,
                 Status = string.IsNullOrEmpty(file.Id) || file.Error is not null ? "error" : "ready",
-            });
+            };
+            _items.Add(item);
+            if (_mod is not null && item.Id is not null)
+                await _mod.InvokeVoidAsync("setMeta", item.Id, item.Memo, item.TakenDate);
         }
-        return InvokeAsync(StateHasChanged);
+        await InvokeAsync(StateHasChanged);
     }
+
+    private async Task ToggleCapture(ChangeEventArgs e)
+    {
+        _useCapture = e.Value is bool on && on;
+        await ApplyDates();
+    }
+
+    private async Task ManualDateChanged(ChangeEventArgs e)
+    {
+        var next = e.Value?.ToString();
+        if (!string.IsNullOrWhiteSpace(next)) _manualDate = next;
+        if (!_useCapture) await ApplyDates();
+    }
+
+    private async Task ApplyDates()
+    {
+        foreach (var item in _items)
+        {
+            item.TakenDate = UploadDefaults.Effective(item.ExifDate, _useCapture, _manualDate, Today());
+            if (_mod is not null && item.Id is not null)
+                await _mod.InvokeVoidAsync("setMeta", item.Id, item.Memo, item.TakenDate);
+        }
+    }
+
+    private static string Today() => DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
 
     [JSInvokable]
     public Task OnProgress(string id, int percent)
@@ -232,6 +290,7 @@
         public string Name { get; set; } = "";
         public string? PreviewUrl { get; set; }
         public string? TakenDate { get; set; }
+        public string? ExifDate { get; set; }
         public string Memo { get; set; } = "";
         public string? Error { get; set; }
         public string Status { get; set; } = "ready";
@@ -244,6 +303,7 @@
         public string Name { get; set; } = "";
         public string? PreviewUrl { get; set; }
         public string? TakenDate { get; set; }
+        public string? ExifDate { get; set; }
         public string? Error { get; set; }
     }
 
