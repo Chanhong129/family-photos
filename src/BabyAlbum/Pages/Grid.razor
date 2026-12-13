@@ -3,12 +3,20 @@
 @inject IJSRuntime JS
 @inject BrowseState Browse
 @inject AlbumLibrary Library
+@inject LocalSettings Settings
+@inject PhotoApi Api
 @implements IAsyncDisposable
 
 <PageTitle>앨범</PageTitle>
 
 <ViewSwitch />
-<section>
+@if (_photos.Count > 0)
+{
+    <div class="grid-select-row">
+        <button type="button" class="text-btn" @onclick="BeginSelect">선택</button>
+    </div>
+}
+<section class="@(_selecting ? "picking" : null)">
     @if (_error is not null)
     {
         <p class="error">@_error</p>
@@ -21,14 +29,30 @@
         </div>
     }
     <div class="grid">
-        @foreach (var post in _posts)
+        @if (_selecting)
         {
-            var current = post;
-            var cover = Cover(current);
-            <button @key="current.Key" type="button" data-group="@current.Key" data-count="@current.Items.Count" @onclick="() => Open(current)" aria-label="@Aria(current, cover)">
-                <AuthImage PhotoId="@cover.Id" Variant="thumb" Alt="" />
-                <span class="stack-count"><Icon Name="layers" />@current.Items.Count</span>
-            </button>
+            @foreach (var photo in _photos)
+            {
+                var item = photo;
+                var allowed = Settings.CanDelete(item.MemberId, item.UploaderName);
+                var on = _picked.Contains(item.Id);
+                <button @key="item.Id" type="button" class="@(allowed ? null : "locked") @(on ? "on" : null)" data-id="@item.Id" disabled="@(!allowed)" @onclick="() => Toggle(item)" aria-label="@SelectLabel(item, allowed, on)">
+                    <AuthImage PhotoId="@item.Id" Variant="thumb" Alt="" />
+                    <span class="pick-mark @(on ? "on" : null)" aria-hidden="true"></span>
+                </button>
+            }
+        }
+        else
+        {
+            @foreach (var post in _posts)
+            {
+                var current = post;
+                var cover = Cover(current);
+                <button @key="current.Key" type="button" data-group="@current.Key" data-count="@current.Items.Count" @onclick="() => Open(current)" aria-label="@Aria(current, cover)">
+                    <AuthImage PhotoId="@cover.Id" Variant="thumb" Alt="" />
+                    <span class="stack-count"><Icon Name="layers" />@current.Items.Count</span>
+                </button>
+            }
         }
     </div>
     @if (Library.Loading)
@@ -37,9 +61,34 @@
     }
     <div @ref="_sentinel" class="sentinel"></div>
 </section>
+@if (_selecting)
+{
+    <div class="select-bar">
+        <strong>@(_picked.Count)장 선택됨</strong>
+        <button type="button" class="btn" @onclick="CancelSelect">취소</button>
+        <button type="button" class="btn danger" @onclick="AskDelete" disabled="@(_picked.Count == 0)">선택 삭제</button>
+    </div>
+}
+@if (_confirm)
+{
+    <div class="confirm-scrim" @onclick="() => _confirm = false"></div>
+    <section class="confirm-dialog" role="alertdialog" aria-modal="true" aria-label="사진 지우기">
+        <strong>선택한 @(_picked.Count)장의 사진을 지울까요?</strong>
+        <p>지운 사진은 되돌릴 수 없어요.</p>
+        <div class="confirm-actions">
+            <button type="button" class="btn" @onclick="() => _confirm = false">취소</button>
+            <button type="button" class="btn danger" @onclick="DeleteSelected" disabled="@_busy">지우기</button>
+        </div>
+    </section>
+}
 
 @code {
     private readonly List<AlbumGroup> _posts = [];
+    private readonly List<PhotoDto> _photos = [];
+    private readonly HashSet<string> _picked = new(StringComparer.Ordinal);
+    private bool _selecting;
+    private bool _confirm;
+    private bool _busy;
     private ElementReference _sentinel;
     private DotNetObjectReference<Grid>? _self;
     private bool _observing;
@@ -98,6 +147,69 @@
     {
         _posts.Clear();
         _posts.AddRange(Library.Groups());
+        _photos.Clear();
+        foreach (var post in _posts)
+            _photos.AddRange(post.Items);
+        _picked.RemoveWhere(id => _photos.All(photo => photo.Id != id) || !Settings.CanDelete(Owner(id)?.MemberId, Owner(id)?.UploaderName));
+    }
+
+    private PhotoDto? Owner(string id) => _photos.FirstOrDefault(photo => photo.Id == id);
+
+    private void BeginSelect() => _selecting = true;
+
+    private void CancelSelect()
+    {
+        _selecting = false;
+        _confirm = false;
+        _picked.Clear();
+    }
+
+    private void Toggle(PhotoDto photo)
+    {
+        if (!Settings.CanDelete(photo.MemberId, photo.UploaderName)) return;
+        if (!_picked.Add(photo.Id)) _picked.Remove(photo.Id);
+    }
+
+    private void AskDelete()
+    {
+        if (_picked.Count == 0 || _busy) return;
+        _confirm = true;
+    }
+
+    private async Task DeleteSelected()
+    {
+        if (_busy || _picked.Count == 0) return;
+        _busy = true;
+        _error = null;
+        var ids = _picked.ToList();
+        try
+        {
+            foreach (var id in ids)
+            {
+                await Api.DeleteAsync(id);
+                Browse.Remove(id);
+                _picked.Remove(id);
+            }
+            _confirm = false;
+            _selecting = false;
+            Rebuild();
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            Rebuild();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string SelectLabel(PhotoDto photo, bool allowed, bool on)
+    {
+        var text = $"{photo.UploaderName}, {Formatting.DayHeading(photo.TakenDate)}";
+        if (!allowed) return text + ", 지울 수 없음";
+        return text + (on ? ", 선택됨" : ", 선택");
     }
 
     private static PhotoDto Cover(AlbumGroup post) => post.Items[0];

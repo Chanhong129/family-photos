@@ -1,4 +1,4 @@
-import { requireAdmin, requireOwner } from "../../../_lib/access";
+import { canDeletePhoto, requireActor, requireOwner } from "../../../_lib/access";
 import { api, clip, isId, json, one, parseTakenDate } from "../../../_lib/http";
 import { getPhoto, toPhoto } from "../../../_lib/photos";
 
@@ -80,8 +80,11 @@ export const onRequestDelete = api(async ({ params, env, request }) => {
   const id = one(params.id);
   const photo = await getPhoto(env, id);
   if (!photo || photo.status !== "ready") return json({ error: "사진을 찾지 못했어요." }, 404);
-  const who = await requireAdmin(env, request);
+  const who = await requireActor(env, request);
   if (who instanceof Response) return who;
+  if (!canDeletePhoto(who, photo.member_id, photo.uploader_name)) {
+    return json({ error: "본인이 올린 사진만 지울 수 있어요." }, 403);
+  }
   const by = who.name;
   const keys = [photo.display_key, photo.thumb_key, photo.original_key].filter((k): k is string => Boolean(k));
   if (keys.length) await env.PHOTOS.delete(keys);

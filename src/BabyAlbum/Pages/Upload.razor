@@ -128,6 +128,10 @@
         await _mod.InvokeVoidAsync("bindInput", _input, _self);
         var pending = await _mod.InvokeAsync<JsFileItem[]>("takePending");
         if (pending is { Length: > 0 }) await OnFilesAdded(pending);
+        var restored = await _mod.InvokeAsync<JsFileItem[]>("restoreQueue");
+        var known = _items.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+        var extra = restored.Where(item => !string.IsNullOrEmpty(item.Id) && !known.Contains(item.Id)).ToArray();
+        if (extra.Length > 0) await OnFilesAdded(extra);
         _bound = true;
     }
 

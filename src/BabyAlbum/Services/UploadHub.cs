@@ -23,13 +23,8 @@ public sealed class UploadHub : IAsyncDisposable
         _settings = settings;
     }
 
-    public async Task ResumeIfNeededAsync()
-    {
-        if (string.IsNullOrWhiteSpace(_settings.SessionToken) || string.IsNullOrWhiteSpace(_settings.UploaderName)) return;
-        var pending = await RestoreAsync();
-        if (pending.Count == 0 || Running) return;
-        await RunAsync(pending, Guid.NewGuid().ToString());
-    }
+    /// <summary>고른 사진은 대기열에만 둡니다. 올리기 버튼을 누르기 전에는 서버로 보내지 않습니다.</summary>
+    public Task ResumeIfNeededAsync() => Task.CompletedTask;
 
     public async Task<List<string>> RestoreAsync()
     {

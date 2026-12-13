@@ -95,8 +95,9 @@ export function setMeta(id, memo, takenDate) {
   }
 }
 
-export function removeFile(id) {
+export async function removeFile(id) {
   queue.delete(id);
+  await forgetItem(id);
 }
 
 export function bindDrop(el, dotnet) {
@@ -346,7 +347,13 @@ export async function restoreQueue() {
     if (queue.has(row.id)) continue;
     const file = new File([row.blob], row.name || "photo.jpg", { type: row.type || "image/jpeg" });
     queue.set(row.id, { id: row.id, file, takenAt: row.takenAt, takenDate: row.takenDate, memo: row.memo || "" });
-    restored.push({ id: row.id, name: file.name, takenDate: row.takenDate, memo: row.memo || "" });
+    restored.push({
+      id: row.id,
+      name: file.name,
+      previewUrl: URL.createObjectURL(file),
+      takenDate: row.takenDate,
+      memo: row.memo || "",
+    });
   }
   return restored;
 }

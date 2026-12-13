@@ -2,6 +2,8 @@
 @inject PhotoApi Api
 @inject LocalSettings Settings
 @inject NavigationManager Nav
+@inject IJSRuntime JS
+@implements IAsyncDisposable
 
 <PageTitle>쑥쑥 성장 일기</PageTitle>
 
@@ -179,6 +181,27 @@
     {
         _selectedDate = GrowthSelection.Keep(date, _metric);
         return Task.CompletedTask;
+    }
+
+    private bool _outside;
+    private DotNetObjectReference<Growth>? _self;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_outside) return;
+        _outside = true;
+        _self = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("babyAlbum.bindOutside", ".chart-wrap, .segment", _self);
+    }
+
+    [JSInvokable]
+    public void DismissTip() => _selectedDate = null;
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("babyAlbum.unbindOutside"); }
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException) { }
+        _self?.Dispose();
     }
 
     private static double? Parse(string text) => double.TryParse(text, out var value) ? value : null;
