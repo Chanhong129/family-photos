@@ -18,6 +18,14 @@ public sealed class BrowseState
     public string FeedFrom { get; set; } = BabyAlbum.Logic.FeedOrigin.Calendar;
     public Dictionary<string, int> FeedCarousel { get; } = new();
     public int GridScroll { get; set; }
+    public string Page { get; set; } = "/";
+    public string UploadFrom { get; set; } = "";
+    public string? SelectedDay { get; private set; }
+
+    public void SelectDay(string iso)
+    {
+        if (iso is { Length: 10 }) SelectedDay = iso;
+    }
 
     private readonly Dictionary<string, PhotoDto> _photos = new(StringComparer.Ordinal);
 

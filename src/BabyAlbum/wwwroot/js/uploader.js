@@ -51,12 +51,14 @@ export async function addFiles(fileList) {
     const id = crypto.randomUUID();
     let takenAt = null;
     let takenDate = null;
+    let exifDate = null;
     try {
       const buf = await file.slice(0, Math.min(file.size, 512 * 1024)).arrayBuffer();
       const exif = readExifDateFromBuffer(buf);
       if (exif) {
         takenAt = exif.iso;
         takenDate = exif.date;
+        exifDate = exif.date;
       }
     } catch {
       /* EXIF가 없어도 오늘 날짜로 올립니다. */
@@ -75,6 +77,7 @@ export async function addFiles(fileList) {
       previewUrl: URL.createObjectURL(file),
       takenAt,
       takenDate,
+      exifDate,
       size: file.size,
       error: null,
     });

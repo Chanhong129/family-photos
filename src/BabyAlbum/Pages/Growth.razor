@@ -9,14 +9,14 @@
     <RecordTabs />
     <p class="lead">키, 몸무게, 머리둘레를 날짜와 함께 남겨요. 선은 여아 기준 WHO 성장도표의 3·50·97 백분위입니다. 2017 질병관리청 도표가 0–35개월에 이 기준을 씁니다.</p>
     @if (_error is not null) { <p class="error">@_error</p> }
-    <div class="segment" role="tablist">
+    <div class="segment" role="tablist" @onclick:stopPropagation="true">
         <button type="button" class="@(_metric == "height" ? "on" : "")" @onclick='() => _metric = "height"'>키</button>
         <button type="button" class="@(_metric == "weight" ? "on" : "")" @onclick='() => _metric = "weight"'>몸무게</button>
-        <button type="button" class="@(_metric == "head" ? "on" : "")" @onclick='() => _metric = "head"'>머리</button>
+        <button type="button" class="@(_metric == "head" ? "on" : "")" @onclick='() => _metric = "head"'>머리둘레</button>
     </div>
     @if (_table is not null)
     {
-        <GrowthChart @ref="_chart" @key="_metric" Table="_table" Entries="_items" Birth="@Settings.BirthDate" Metric="@_metric" />
+        <GrowthChart Table="_table" Entries="_items" Birth="@Settings.BirthDate" Metric="@_metric" SelectedDate="@_selectedDate" SelectedDateChanged="OnSelected" />
     }
     <h2>기록</h2>
     <ul class="timeline growth-timeline">
@@ -75,10 +75,10 @@
 </section>
 
 @code {
-    private GrowthChart? _chart;
     private WhoTable? _table;
     private readonly List<GrowthEntry> _items = [];
     private string _metric = "height";
+    private string? _selectedDate;
     private string? _error;
     private string? _editing;
     private string _date = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
@@ -173,7 +173,13 @@
         catch (ApiException ex) { _error = ex.Message; }
     }
 
-    private void CloseTip() => _chart?.CloseTip();
+    private void CloseTip() => _selectedDate = null;
+
+    private Task OnSelected(string? date)
+    {
+        _selectedDate = GrowthSelection.Keep(date, _metric);
+        return Task.CompletedTask;
+    }
 
     private static double? Parse(string text) => double.TryParse(text, out var value) ? value : null;
 }

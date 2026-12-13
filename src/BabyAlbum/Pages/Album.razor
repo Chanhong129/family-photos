@@ -72,7 +72,7 @@
                         {
                             <button @key="iso"
                                     type="button"
-                                    class="day @(today ? "today" : "") @(birth ? "birth" : "")"
+                                    class="day @(today ? "today" : "") @(birth ? "birth" : "") @(Browse.SelectedDay == iso ? "selected" : "")"
                                     @onclick="() => OpenDay(iso, info)"
                                     aria-label="@Aria(cell.Date, info, birth, moment)">
                                 @if (info?.ThumbPhotoId is not null)
@@ -263,6 +263,7 @@
             _suppressClick = false;
             return;
         }
+        Browse.SelectDay(iso);
         if (info is null || info.Count < 1) return;
         Nav.NavigateTo($"/feed?date={Uri.EscapeDataString(iso)}");
     }
