@@ -1,24 +1,53 @@
 namespace BabyAlbum.Logic;
 
 /// <summary>
-/// 그래프의 빈 곳을 눌러도 그 가로 위치에 가장 가까운 기록을 고릅니다.
+/// 기록 점 근처는 그 기록을, 그 밖의 그래프는 누른 가로 위치의 나이를 고릅니다.
 /// </summary>
+public readonly record struct ChartFocus(bool Recorded, string? Date, double Months);
+
 public static class GrowthPick
 {
-    public static int Nearest(IReadOnlyList<double> xs, double x)
+    public const double HitRadius = 18;
+    public const double PlotLeft = 36;
+    public const double PlotWidth = 272;
+    public const double SpanMonths = 24;
+
+    public static double MonthsAt(double x) =>
+        Math.Clamp((x - PlotLeft) / PlotWidth * SpanMonths, 0, SpanMonths);
+
+    public static double XAt(double months) =>
+        PlotLeft + Math.Clamp(months, 0, SpanMonths) / SpanMonths * PlotWidth;
+
+    public static DateOnly DateFor(DateOnly birth, double months) =>
+        birth.AddDays((int)Math.Round(months * 30.4375, MidpointRounding.AwayFromZero));
+
+    public static string Caption(DateOnly day, double months) =>
+        $"{day.Year}년 {day.Month}월 {day.Day}일 · 생후 {months.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}개월";
+
+    public static ChartFocus At(double x, IReadOnlyList<double> dotXs, IReadOnlyList<string> dates, IReadOnlyList<double> dotMonths)
     {
-        if (xs.Count == 0) return -1;
-        var best = 0;
-        var gap = Math.Abs(xs[0] - x);
-        for (var i = 1; i < xs.Count; i++)
+        var months = MonthsAt(x);
+        var best = -1;
+        var gap = double.MaxValue;
+        var count = Math.Min(dotXs.Count, Math.Min(dates.Count, dotMonths.Count));
+        for (var i = 0; i < count; i++)
         {
-            var distance = Math.Abs(xs[i] - x);
+            var distance = Math.Abs(dotXs[i] - x);
             if (distance < gap)
             {
                 gap = distance;
                 best = i;
             }
         }
-        return best;
+        if (best >= 0 && gap <= HitRadius)
+            return new ChartFocus(true, dates[best], dotMonths[best]);
+        return new ChartFocus(false, null, months);
+    }
+
+    public static bool Same(ChartFocus left, ChartFocus right)
+    {
+        if (left.Recorded != right.Recorded) return false;
+        if (left.Recorded) return string.Equals(left.Date, right.Date, StringComparison.Ordinal);
+        return Math.Abs(left.Months - right.Months) < 0.02;
     }
 }
