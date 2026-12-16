@@ -1,7 +1,11 @@
 @inject ImageCache Cache
 @implements IDisposable
 
-@if (_url is not null)
+@if (_url is not null && Background)
+{
+    <span class="reorder-photo @Class" style="@BackgroundStyle" role="img" aria-label="@Alt"></span>
+}
+else if (_url is not null)
 {
     <img src="@_url" alt="@Alt" class="@Class" />
 }
@@ -15,6 +19,9 @@ else
     [Parameter] public string Variant { get; set; } = "thumb";
     [Parameter] public string Alt { get; set; } = "";
     [Parameter] public string? Class { get; set; }
+    [Parameter] public bool Background { get; set; }
+
+    private string BackgroundStyle => string.IsNullOrEmpty(_url) ? "" : "background-image:url('" + _url.Replace("'", "%27", StringComparison.Ordinal) + "')";
 
     private string? _url;
     private bool _failed;
