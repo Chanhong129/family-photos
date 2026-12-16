@@ -85,7 +85,7 @@ function ensureDocument() {
 }
 
 export function bind(strip, dotnet) {
-  if (!strip) return;
+  if (!strip || !strip.isConnected) return;
   strip._reorderDotnet = dotnet;
   if (strip._reorder) return;
   strip._reorder = true;

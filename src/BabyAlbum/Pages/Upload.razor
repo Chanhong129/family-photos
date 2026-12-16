@@ -8,7 +8,7 @@
 
 <PageTitle>사진 올리기</PageTitle>
 
-<section class="upload">
+<section class="upload" data-date="@_manualDate">
     <label class="check">
         <input type="checkbox" checked="@_useCapture" @onchange="ToggleCapture" />
         <span>
@@ -17,7 +17,7 @@
         </span>
     </label>
     <label for="upload-date">올릴 날짜</label>
-    <input id="upload-date" class="upload-date" type="date" value="@_manualDate" disabled="@_useCapture" @onchange="ManualDateChanged" />
+    <input id="upload-date" @key="_dateKey" class="upload-date" type="date" value="@_manualDate" @onfocus="ArmDate" @onchange="ManualDateChanged" />
     <p class="hint">@(_useCapture ? "촬영 날짜가 없는 사진은 위의 날짜를 써요." : "고른 사진은 모두 이 날짜로 올라가요.")</p>
 
     <p class="lead">여러 장을 한 번에 고르거나, 바탕화면에서는 이 칸으로 끌어다 놓으세요. 올리기 전에 긴 변 2,000px, 300KB 안팎으로 줄입니다.</p>
@@ -150,9 +150,11 @@
     private string _sharedMemo = "";
     private ElementReference _strip;
     private ElementReference _queue;
-    private bool _stripBound;
-    private bool _queueBound;
     private IJSObjectReference? _reorderMod;
+    private bool _dateArmed;
+    private string _chosenDate = "";
+    private long _keepDateUntil;
+    private int _dateKey;
     private bool _running;
     private string? _error;
     private bool _bound;
@@ -172,47 +174,38 @@
         var choice = UploadDefaults.For(from, Browse.SelectedDay, today);
         _useCapture = choice.UseCaptureDate;
         _manualDate = choice.ManualDate;
+        if (!choice.UseCaptureDate)
+        {
+            _chosenDate = choice.ManualDate;
+            _keepDateUntil = Environment.TickCount64 + 8000;
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_bound)
+        _reorderMod ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/photoReorder.js");
+        if (!_bound)
         {
-            await BindReorder();
-            return;
+            _mod ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/uploader.js");
+            _self ??= DotNetObjectReference.Create(this);
+            await _mod.InvokeVoidAsync("bindDrop", _drop, _self);
+            await _mod.InvokeVoidAsync("bindInput", _input, _self);
+            var pending = await _mod.InvokeAsync<JsFileItem[]>("takePending");
+            if (pending is { Length: > 0 }) await OnFilesAdded(pending);
+            var restored = await _mod.InvokeAsync<JsFileItem[]>("restoreQueue");
+            var known = _items.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+            var extra = restored.Where(item => !string.IsNullOrEmpty(item.Id) && !known.Contains(item.Id)).ToArray();
+            if (extra.Length > 0) await OnFilesAdded(extra);
+            _bound = true;
         }
-        _mod ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/uploader.js");
-        _self ??= DotNetObjectReference.Create(this);
-        await _mod.InvokeVoidAsync("bindDrop", _drop, _self);
-        await _mod.InvokeVoidAsync("bindInput", _input, _self);
-        var pending = await _mod.InvokeAsync<JsFileItem[]>("takePending");
-        if (pending is { Length: > 0 }) await OnFilesAdded(pending);
-        var restored = await _mod.InvokeAsync<JsFileItem[]>("restoreQueue");
-        var known = _items.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
-        var extra = restored.Where(item => !string.IsNullOrEmpty(item.Id) && !known.Contains(item.Id)).ToArray();
-        if (extra.Length > 0) await OnFilesAdded(extra);
-        _bound = true;
+        await BindReorder();
     }
 
     private async Task BindReorder()
     {
-        if (ReadyCount < 2 || _self is null)
-        {
-            _stripBound = false;
-            _queueBound = false;
-            return;
-        }
-        _reorderMod ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/photoReorder.js");
-        if (!_stripBound)
-        {
-            await _reorderMod.InvokeVoidAsync("bind", _strip, _self);
-            _stripBound = true;
-        }
-        if (!_queueBound)
-        {
-            await _reorderMod.InvokeVoidAsync("bind", _queue, _self);
-            _queueBound = true;
-        }
+        if (ReadyCount < 2 || _self is null || _reorderMod is null) return;
+        await _reorderMod.InvokeVoidAsync("bind", _strip, _self);
+        await _reorderMod.InvokeVoidAsync("bind", _queue, _self);
     }
 
     private static string ThumbStyle(string? url)
@@ -258,6 +251,7 @@
             if (_mod is not null && item.Id is not null)
                 await _mod.InvokeVoidAsync("setMeta", item.Id, item.Memo, item.TakenDate);
         }
+        if (_chosenDate.Length > 0) _keepDateUntil = Environment.TickCount64 + 8000;
         await InvokeAsync(StateHasChanged);
     }
 
@@ -274,16 +268,12 @@
         next.AddRange(_items.Where(item => string.IsNullOrEmpty(item.Id)));
         _items.Clear();
         _items.AddRange(next);
-        _stripBound = false;
-        _queueBound = false;
         StateHasChanged();
     }
 
     private async Task ToggleBulk(ChangeEventArgs e)
     {
         _bulkMemo = e.Value is bool on && on;
-        _stripBound = false;
-        _queueBound = false;
         if (_bulkMemo) await ApplySharedMemo();
     }
 
@@ -310,11 +300,31 @@
         await ApplyDates();
     }
 
+    private void ArmDate() => _dateArmed = true;
+
     private async Task ManualDateChanged(ChangeEventArgs e)
     {
-        var next = e.Value?.ToString();
-        if (!string.IsNullOrWhiteSpace(next)) _manualDate = next;
-        if (!_useCapture) await ApplyDates();
+        var next = IsoDate(e.Value?.ToString());
+        if (next is null) return;
+        var quiet = Environment.TickCount64 < _keepDateUntil;
+        if (_chosenDate.Length > 0 && next == Today() && next != _chosenDate && (!_dateArmed || quiet))
+        {
+            _dateKey++;
+            return;
+        }
+        _manualDate = next;
+        _chosenDate = next;
+        _dateArmed = false;
+        if (_useCapture) _useCapture = false;
+        await ApplyDates();
+    }
+
+    private static string? IsoDate(string? value)
+    {
+        if (value is not { Length: >= 10 }) return null;
+        var text = value.Trim();
+        if (text.Length < 10 || text[4] != '-' || text[7] != '-') return null;
+        return text[..10];
     }
 
     private async Task ApplyDates()
