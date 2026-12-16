@@ -158,7 +158,7 @@ export function bind(strip, dotnet) {
       item,
       x: e.clientX,
       y: e.clientY,
-      from: Number(item.dataset.index),
+      from: [...strip.querySelectorAll(".reorder-item")].indexOf(item),
       ids: [...strip.querySelectorAll(".reorder-item")].map((node) => node.dataset.id),
       timer: 0,
     };
@@ -196,7 +196,11 @@ export function bind(strip, dotnet) {
     placeCursor(e.clientX);
   };
 
-  strip.addEventListener("contextmenu", (e) => e.preventDefault());
+  const blockNative = (e) => {
+    e.preventDefault();
+  };
+  strip.addEventListener("contextmenu", blockNative, true);
+  strip.addEventListener("dragstart", blockNative, true);
   ensureDocument();
   sessions.add({
     strip,
