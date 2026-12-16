@@ -575,14 +575,22 @@ html.dark .upload-date::-webkit-calendar-picker-indicator { filter: invert(1) br
   border-radius: 14px;
   padding: 0.55rem;
 }
-.queue img {
-  width: 72px; height: 72px; object-fit: cover; border-radius: 10px;
-  pointer-events: none;
-  -webkit-user-drag: none;
-  -webkit-touch-callout: none;
-  user-select: none;
-}
 .upload .queue, .upload .queue li { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.queue.reorder {
+  display: grid;
+  min-height: 0;
+  overflow: visible;
+  padding: 0;
+  touch-action: pan-y;
+}
+.queue .reorder-item {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  min-width: 72px;
+  min-height: 72px;
+  touch-action: none;
+}
 .queue .error { margin: 0.2rem 0; }
 .progress { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; margin-top: 0.35rem; }
 .progress span, .bar span { display: block; height: 100%; background: var(--accent); }
@@ -829,19 +837,26 @@ html.reorder-active, html.reorder-active body { overscroll-behavior: none; }
   font: inherit;
   color: inherit;
   text-align: left;
-  touch-action: pan-y;
+  touch-action: none;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
   -webkit-user-drag: none;
 }
 .reorder, .reorder * { -webkit-touch-callout: none; }
-.reorder-item img, .reorder-item .ph {
+.reorder-item img, .reorder-item .ph, .reorder-photo {
   width: 100%; height: 100%; object-fit: cover; display: block;
   pointer-events: none;
   -webkit-user-drag: none;
   -webkit-touch-callout: none;
   user-select: none;
+}
+.reorder-photo {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  background-color: #1a1412;
 }
 .reorder-num {
   position: absolute; left: 4px; top: 4px; min-width: 1.1rem; height: 1.1rem;
@@ -873,6 +888,8 @@ html.reorder-active, html.reorder-active body { overscroll-behavior: none; }
 }
 .reorder-cursor::before { top: 0; }
 .reorder-cursor::after { bottom: 0; }
+.reorder-cursor.y { margin-left: 0; }
+.reorder-cursor.y::before, .reorder-cursor.y::after { display: none; }
 .reorder-ghost {
   position: fixed; z-index: 80; margin: 0; pointer-events: none;
   transform: scale(1.08); box-shadow: 0 12px 28px rgba(40, 20, 10, 0.32);

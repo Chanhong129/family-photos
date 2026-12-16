@@ -45,10 +45,7 @@
                 var index = row.index;
                 var entry = row.item;
                 <div role="button" tabindex="0" class="reorder-item" @key="entry.Id" data-index="@index" data-id="@entry.Id" aria-label="@($"{index + 1}번 사진")">
-                    @if (entry.PreviewUrl is not null)
-                    {
-                        <img src="@entry.PreviewUrl" alt="" draggable="false" />
-                    }
+                    <span class="reorder-photo" style="@ThumbStyle(entry.PreviewUrl)"></span>
                     <span class="reorder-num">@(index + 1)</span>
                 </div>
             }
@@ -71,13 +68,25 @@
         }
     }
 
-    <ul class="queue" @oncontextmenu:preventDefault="true">
+    @if (ReadyCount > 1)
+    {
+        <p class="reorder-hint">큰 사진도 길게 눌러 끌면 순서가 바뀌어요. 저장 메뉴는 뜨지 않아요.</p>
+    }
+    <ul class="queue reorder axis-y" data-axis="y" @ref="_queue" @oncontextmenu:preventDefault="true">
         @foreach (var item in _items)
         {
             <li class="@item.Status">
-                @if (item.PreviewUrl is not null)
+                @if (item.Status == "ready" && !string.IsNullOrEmpty(item.Id))
                 {
-                    <img src="@item.PreviewUrl" alt="" draggable="false" />
+                    var index = ReadyIndex(item);
+                    <div role="button" tabindex="0" class="reorder-item" @key="item.Id" data-id="@item.Id" aria-label="@($"{index + 1}번 사진")">
+                        <span class="reorder-photo" style="@ThumbStyle(item.PreviewUrl)"></span>
+                        <span class="reorder-num">@(index + 1)</span>
+                    </div>
+                }
+                else if (item.PreviewUrl is not null)
+                {
+                    <span class="reorder-photo" style="@ThumbStyle(item.PreviewUrl)"></span>
                 }
                 <div>
                     <strong>@item.Name</strong>
@@ -140,7 +149,10 @@
     private bool _bulkMemo = UploadBatch.BulkMemoByDefault;
     private string _sharedMemo = "";
     private ElementReference _strip;
-    private bool _reorderBound;
+    private ElementReference _queue;
+    private bool _stripBound;
+    private bool _queueBound;
+    private IJSObjectReference? _reorderMod;
     private bool _running;
     private string? _error;
     private bool _bound;
@@ -184,15 +196,40 @@
 
     private async Task BindReorder()
     {
-        if (ReadyCount < 2)
+        if (ReadyCount < 2 || _self is null)
         {
-            _reorderBound = false;
+            _stripBound = false;
+            _queueBound = false;
             return;
         }
-        if (_reorderBound || _self is null) return;
-        var reorder = await JS.InvokeAsync<IJSObjectReference>("import", "./js/photoReorder.js");
-        await reorder.InvokeVoidAsync("bind", _strip, _self);
-        _reorderBound = true;
+        _reorderMod ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/photoReorder.js");
+        if (!_stripBound)
+        {
+            await _reorderMod.InvokeVoidAsync("bind", _strip, _self);
+            _stripBound = true;
+        }
+        if (!_queueBound)
+        {
+            await _reorderMod.InvokeVoidAsync("bind", _queue, _self);
+            _queueBound = true;
+        }
+    }
+
+    private static string ThumbStyle(string? url)
+    {
+        if (string.IsNullOrEmpty(url)) return "";
+        return "background-image:url('" + url.Replace("'", "%27", StringComparison.Ordinal) + "')";
+    }
+
+    private int ReadyIndex(QueuedFile item)
+    {
+        var index = 0;
+        foreach (var entry in _items)
+        {
+            if (ReferenceEquals(entry, item)) return index;
+            if (entry.Status == "ready" && !string.IsNullOrEmpty(entry.Id)) index++;
+        }
+        return index;
     }
 
     private async Task Pick()
@@ -237,14 +274,16 @@
         next.AddRange(_items.Where(item => string.IsNullOrEmpty(item.Id)));
         _items.Clear();
         _items.AddRange(next);
-        _reorderBound = false;
+        _stripBound = false;
+        _queueBound = false;
         StateHasChanged();
     }
 
     private async Task ToggleBulk(ChangeEventArgs e)
     {
         _bulkMemo = e.Value is bool on && on;
-        _reorderBound = false;
+        _stripBound = false;
+        _queueBound = false;
         if (_bulkMemo) await ApplySharedMemo();
     }
 

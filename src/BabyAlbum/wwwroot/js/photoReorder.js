@@ -1,18 +1,22 @@
 const sessions = new Set();
 
-export const HOLD_MS = 280;
-export const TOUCH_SLOP = 14;
+export const HOLD_MS = 340;
+export const TOUCH_SLOP = 28;
 
-/** 손끝을 오래 누르기 전에 가로로 밀면 스크롤, 세로로 밀면 페이지에 맡기고, 오래 누르면 순서 끌기입니다. */
-export function classifyTouch(elapsed, dx, dy, holdMs = HOLD_MS, slop = TOUCH_SLOP) {
-  const ax = Math.abs(dx);
-  const ay = Math.abs(dy);
+/**
+ * 손끝이 완벽하게 멈춰 있지 않아도 길게 누르기입니다.
+ * 기준보다 작게 흔들리면 기다리고, 그 전에 칸 방향으로 크게 밀면 스크롤,
+ * 칸과 다른 방향으로 크게 밀면 페이지에 맡깁니다.
+ */
+export function classifyTouch(elapsed, dx, dy, holdMs = HOLD_MS, slop = TOUCH_SLOP, axis = "x") {
+  const along = Math.abs(axis === "y" ? dy : dx);
+  const across = Math.abs(axis === "y" ? dx : dy);
   if (elapsed < holdMs) {
-    if (ax >= slop && ax > ay) return "scroll";
-    if (ay >= slop && ay >= ax) return "yield";
+    if (along >= slop && along > across) return "scroll";
+    if (across >= slop && across > along) return "yield";
     return "wait";
   }
-  if (ax < slop && ay >= slop) return "yield";
+  if (along < slop && across >= slop) return "yield";
   return "drag";
 }
 
@@ -26,35 +30,50 @@ function sessionFor(e) {
   return null;
 }
 
+function sessionForTouch(id) {
+  for (const session of sessions) {
+    if (!session.strip.isConnected && !session.dragging()) sessions.delete(session);
+  }
+  for (const session of sessions) {
+    if (session.ownsId(id)) return session;
+  }
+  return null;
+}
+
 function ensureDocument() {
   if (ensureDocument.ready) return;
   ensureDocument.ready = true;
-  document.addEventListener("pointermove", (e) => sessionFor(e)?.onMove(e), { passive: false });
-  document.addEventListener("pointerup", (e) => sessionFor(e)?.finish(e, true));
-  document.addEventListener("pointercancel", (e) => sessionFor(e)?.onCancel(e));
+  document.addEventListener("pointermove", (e) => {
+    if ((e.pointerType || "mouse") !== "mouse") return;
+    sessionFor(e)?.onMove(e);
+  }, { passive: false });
+  document.addEventListener("pointerup", (e) => {
+    if ((e.pointerType || "mouse") !== "mouse") return;
+    sessionFor(e)?.finish(e, true);
+  });
+  document.addEventListener("pointercancel", (e) => {
+    if ((e.pointerType || "mouse") !== "mouse") return;
+    sessionFor(e)?.finish(e, false);
+  });
   document.addEventListener("touchmove", (e) => {
     const touch = e.touches?.[0];
     if (!touch) return;
-    for (const session of sessions) {
-      if (!session.ownsId(touch.identifier)) continue;
-      session.onPoint(touch.identifier, touch.clientX, touch.clientY, "touch");
-      if (session.locking() && e.cancelable) e.preventDefault();
-      return;
-    }
+    const session = sessionForTouch(touch.identifier);
+    if (!session) return;
+    session.onPoint(touch.identifier, touch.clientX, touch.clientY, "touch");
+    if (session.locking() && e.cancelable) e.preventDefault();
   }, { passive: false });
   document.addEventListener("touchend", (e) => {
     const touch = e.changedTouches?.[0];
     if (!touch) return;
-    for (const session of sessions) {
-      if (session.ownsId(touch.identifier)) session.finishId(touch.identifier, true);
-    }
+    sessionForTouch(touch.identifier)?.finishId(touch.identifier, true);
   });
   document.addEventListener("touchcancel", (e) => {
     const touch = e.changedTouches?.[0];
     if (!touch) return;
-    for (const session of sessions) {
-      if (session.ownsId(touch.identifier)) session.finishId(touch.identifier, session.dragging());
-    }
+    const session = sessionForTouch(touch.identifier);
+    if (!session) return;
+    session.finishId(touch.identifier, session.dragging());
   });
   const blockCallout = (e) => {
     const el = e.target?.closest?.(".reorder, .upload .queue");
@@ -70,13 +89,11 @@ export function bind(strip, dotnet) {
   strip._reorderDotnet = dotnet;
   if (strip._reorder) return;
   strip._reorder = true;
+  const axis = strip.getAttribute("data-axis") === "y" ? "y" : "x";
   let pending = null;
   let drag = null;
   let scrollRaf = 0;
   let glideRaf = 0;
-  let lastTouch = null;
-
-  const same = (state, id) => !!state && (state.id === id || state.touchId === id);
 
   const invoke = (method, arg) => {
     const target = strip._reorderDotnet;
@@ -93,17 +110,20 @@ export function bind(strip, dotnet) {
   const clearPending = () => {
     if (!pending) return;
     clearTimeout(pending.timer);
+    cancelAnimationFrame(pending.raf);
     pending = null;
   };
 
-  const placeCursor = (clientX) => {
-    const items = [...strip.querySelectorAll(".reorder-item")];
+  const itemsNow = () => [...strip.querySelectorAll(".reorder-item")];
+
+  const placeCursor = (client) => {
+    const items = itemsNow();
     if (!items.length || !drag) return;
     let gap = items.length;
     for (let i = 0; i < items.length; i++) {
       const rect = items[i].getBoundingClientRect();
-      const center = (rect.left + rect.right) / 2;
-      if (clientX < center) {
+      const center = axis === "y" ? (rect.top + rect.bottom) / 2 : (rect.left + rect.right) / 2;
+      if (client < center) {
         gap = i;
         break;
       }
@@ -111,29 +131,52 @@ export function bind(strip, dotnet) {
     drag.gap = gap;
     const stripRect = strip.getBoundingClientRect();
     const first = items[0].getBoundingClientRect();
-    let x;
-    if (gap <= 0) x = first.left;
-    else if (gap >= items.length) x = items[items.length - 1].getBoundingClientRect().right;
-    else {
-      const before = items[gap - 1].getBoundingClientRect();
-      const after = items[gap].getBoundingClientRect();
-      x = (before.right + after.left) / 2;
+    const last = items[items.length - 1].getBoundingClientRect();
+    if (axis === "y") {
+      const point = gap <= 0
+        ? first.top
+        : gap >= items.length
+          ? last.bottom
+          : (items[gap - 1].getBoundingClientRect().bottom + items[gap].getBoundingClientRect().top) / 2;
+      drag.cursor.classList.add("y");
+      drag.cursor.style.left = "8px";
+      drag.cursor.style.width = `${Math.max(24, stripRect.width - 16)}px`;
+      drag.cursor.style.height = "4px";
+      drag.cursor.style.top = `${point - stripRect.top}px`;
+      return;
     }
+    const point = gap <= 0
+      ? first.left
+      : gap >= items.length
+        ? last.right
+        : (items[gap - 1].getBoundingClientRect().right + items[gap].getBoundingClientRect().left) / 2;
+    drag.cursor.classList.remove("y");
+    drag.cursor.style.width = "4px";
     drag.cursor.style.top = `${first.top - stripRect.top}px`;
     drag.cursor.style.height = `${first.height}px`;
-    drag.cursor.style.left = `${x - stripRect.left + strip.scrollLeft}px`;
+    drag.cursor.style.left = `${point - stripRect.left + strip.scrollLeft}px`;
   };
 
   const tickScroll = () => {
     if (!drag) return;
-    const rect = strip.getBoundingClientRect();
-    const x = drag.clientX;
-    let delta = 0;
-    if (x < rect.left + 36) delta = -Math.min(14, Math.max(3, Math.round((rect.left + 36 - x) * 0.4)));
-    else if (x > rect.right - 36) delta = Math.min(14, Math.max(3, Math.round((x - (rect.right - 36)) * 0.4)));
-    if (delta) {
-      strip.scrollLeft += delta;
-      placeCursor(x);
+    if (axis === "y") {
+      const y = drag.clientY;
+      const edge = 80;
+      let delta = 0;
+      if (y < edge) delta = -Math.min(14, Math.max(3, Math.round((edge - y) * 0.35)));
+      else if (y > window.innerHeight - edge) delta = Math.min(14, Math.max(3, Math.round((y - (window.innerHeight - edge)) * 0.35)));
+      if (delta) window.scrollBy(0, delta);
+      placeCursor(y);
+    } else {
+      const rect = strip.getBoundingClientRect();
+      const x = drag.clientX;
+      let delta = 0;
+      if (x < rect.left + 36) delta = -Math.min(14, Math.max(3, Math.round((rect.left + 36 - x) * 0.4)));
+      else if (x > rect.right - 36) delta = Math.min(14, Math.max(3, Math.round((x - (rect.right - 36)) * 0.4)));
+      if (delta) {
+        strip.scrollLeft += delta;
+        placeCursor(x);
+      }
     }
     scrollRaf = requestAnimationFrame(tickScroll);
   };
@@ -141,7 +184,7 @@ export function bind(strip, dotnet) {
   const arm = (source) => {
     if (drag || !source?.item?.isConnected) return;
     stopGlide();
-    const items = [...strip.querySelectorAll(".reorder-item")];
+    const items = itemsNow();
     const from = items.indexOf(source.item);
     if (from < 0) return;
     const item = source.item;
@@ -159,12 +202,14 @@ export function bind(strip, dotnet) {
     strip.appendChild(cursor);
     item.classList.add("is-source");
     strip.classList.add("is-dragging");
-    try { item.setPointerCapture(source.id); } catch { /* 포인터가 이미 끝난 경우 */ }
+    if (source.type === "mouse") {
+      try { item.setPointerCapture(source.id); } catch { /* 포인터가 이미 끝난 경우 */ }
+    }
     document.documentElement.classList.add("reorder-active");
     try { navigator.vibrate?.(12); } catch { /* 진동을 지원하지 않는 기기 */ }
     drag = {
       id: source.id,
-      touchId: source.touchId,
+      type: source.type,
       item,
       from,
       ids: items.map((node) => node.dataset.id),
@@ -176,11 +221,26 @@ export function bind(strip, dotnet) {
       clientY: source.y,
       gap: from,
     };
-    placeCursor(source.x);
+    placeCursor(axis === "y" ? source.y : source.x);
     scrollRaf = requestAnimationFrame(tickScroll);
   };
 
-  const glide = (pxPerMs) => {
+  const glide = (pxPerMs, page) => {
+    if (page || axis === "y") {
+      let delta = -pxPerMs * 16;
+      const step = () => {
+        if (Math.abs(delta) < 0.35) {
+          glideRaf = 0;
+          return;
+        }
+        window.scrollBy(0, delta);
+        delta *= 0.9;
+        glideRaf = requestAnimationFrame(step);
+      };
+      stopGlide();
+      glideRaf = requestAnimationFrame(step);
+      return;
+    }
     let delta = -pxPerMs * 16;
     const step = () => {
       if (!strip.isConnected || Math.abs(delta) < 0.35) {
@@ -196,16 +256,17 @@ export function bind(strip, dotnet) {
   };
 
   const finishId = (id, commit) => {
-    if (same(pending, id)) {
+    if (pending && pending.id === id) {
       const index = pending.from;
       const scrolled = pending.scrolling;
+      const pageScroll = pending.pageScroll;
       const velocity = pending.velocity || 0;
       clearPending();
-      if (scrolled) glide(velocity);
+      if (scrolled) glide(velocity, pageScroll);
       else if (commit) invoke("Select", index);
       return;
     }
-    if (!same(drag, id)) return;
+    if (!drag || drag.id !== id) return;
     const current = drag;
     drag = null;
     cancelAnimationFrame(scrollRaf);
@@ -214,7 +275,9 @@ export function bind(strip, dotnet) {
     current.cursor.remove();
     current.item.classList.remove("is-source");
     strip.classList.remove("is-dragging");
-    try { current.item.releasePointerCapture(id); } catch { /* 이미 놓인 포인터 */ }
+    if (current.type === "mouse") {
+      try { current.item.releasePointerCapture(id); } catch { /* 이미 놓인 포인터 */ }
+    }
     if (!commit) return;
     const gap = current.gap;
     const from = current.from;
@@ -228,7 +291,7 @@ export function bind(strip, dotnet) {
   };
 
   const onPoint = (id, x, y, type) => {
-    if (same(pending, id)) {
+    if (pending && pending.id === id) {
       const elapsed = performance.now() - pending.t0;
       const dx = x - pending.x;
       const dy = y - pending.y;
@@ -236,24 +299,25 @@ export function bind(strip, dotnet) {
       if (touch) {
         if (pending.scrolling) {
           const now = performance.now();
-          pending.velocity = (x - pending.lastX) / Math.max(8, now - pending.lastT);
-          pending.lastX = x;
+          const alongNow = pending.pageScroll || axis === "y" ? y : x;
+          pending.velocity = (alongNow - pending.lastAlong) / Math.max(8, now - pending.lastT);
+          pending.lastAlong = alongNow;
           pending.lastT = now;
-          strip.scrollLeft = pending.scrollLeft - dx;
+          if (pending.pageScroll || axis === "y") window.scrollTo(0, pending.pageY - dy);
+          else strip.scrollLeft = pending.scrollLeft - dx;
           return;
         }
-        const kind = classifyTouch(elapsed, dx, dy);
-        if (kind === "scroll") {
+        const kind = classifyTouch(elapsed, dx, dy, HOLD_MS, TOUCH_SLOP, axis);
+        if (kind === "scroll" || kind === "yield") {
           clearTimeout(pending.timer);
+          cancelAnimationFrame(pending.raf);
           pending.scrolling = true;
-          pending.lastX = x;
+          pending.pageScroll = kind === "yield" || axis === "y";
+          pending.lastAlong = pending.pageScroll ? y : x;
           pending.lastT = performance.now();
           pending.velocity = 0;
-          strip.scrollLeft = pending.scrollLeft - dx;
-          return;
-        }
-        if (kind === "yield") {
-          clearPending();
+          if (pending.pageScroll) window.scrollTo(0, pending.pageY - dy);
+          else strip.scrollLeft = pending.scrollLeft - dx;
           return;
         }
         if (kind !== "drag") return;
@@ -262,78 +326,95 @@ export function bind(strip, dotnet) {
       }
       const state = pending;
       clearTimeout(state.timer);
+      cancelAnimationFrame(state.raf);
       pending = null;
       state.x = x;
       state.y = y;
       arm(state);
     }
-    if (!same(drag, id)) return;
+    if (!drag || drag.id !== id) return;
     drag.clientX = x;
     drag.clientY = y;
     drag.ghost.style.left = `${x - drag.w / 2}px`;
     drag.ghost.style.top = `${y - drag.h / 2}px`;
-    placeCursor(x);
+    placeCursor(axis === "y" ? y : x);
   };
 
-  strip.addEventListener("pointerdown", (e) => {
-    const item = e.target?.closest?.(".reorder-item");
+  const begin = (id, type, item, x, y) => {
     if (!item || !strip.contains(item) || drag || pending) return;
-    if ((e.pointerType || "mouse") === "mouse" && e.button !== 0) return;
     stopGlide();
-    const pointerType = e.pointerType || "mouse";
-    if (pointerType === "mouse") e.preventDefault();
     const state = {
-      id: e.pointerId,
-      type: pointerType,
+      id,
+      type,
       item,
-      x: e.clientX,
-      y: e.clientY,
-      from: [...strip.querySelectorAll(".reorder-item")].indexOf(item),
+      x,
+      y,
+      from: itemsNow().indexOf(item),
       t0: performance.now(),
       scrollLeft: strip.scrollLeft,
+      pageY: window.scrollY,
       scrolling: false,
       velocity: 0,
-      lastX: e.clientX,
+      lastAlong: axis === "y" ? y : x,
       lastT: performance.now(),
       timer: 0,
+      raf: 0,
     };
-    if (lastTouch && performance.now() - lastTouch.t < 80) state.touchId = lastTouch.id;
+    const watch = () => {
+      if (pending !== state || state.scrolling) return;
+      if (performance.now() - state.t0 >= HOLD_MS) {
+        pending = null;
+        arm(state);
+        return;
+      }
+      state.raf = requestAnimationFrame(watch);
+    };
     state.timer = setTimeout(() => {
       if (pending !== state || state.scrolling) return;
       pending = null;
       arm(state);
     }, HOLD_MS);
+    state.raf = requestAnimationFrame(watch);
     pending = state;
+  };
+
+  strip.addEventListener("pointerdown", (e) => {
+    if ((e.pointerType || "mouse") !== "mouse" || e.button !== 0) return;
+    const item = e.target?.closest?.(".reorder-item");
+    e.preventDefault();
+    begin(e.pointerId, "mouse", item, e.clientX, e.clientY);
   });
 
   strip.addEventListener("touchstart", (e) => {
-    const t = e.changedTouches?.[0];
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const item = e.target?.closest?.(".reorder-item");
+    if (!item || !strip.contains(item)) return;
+    if (e.cancelable) e.preventDefault();
+    begin(t.identifier, "touch", item, t.clientX, t.clientY);
+  }, { passive: false });
+  strip.addEventListener("touchmove", (e) => {
+    const t = e.touches?.[0];
     if (!t) return;
-    lastTouch = { id: t.identifier, t: performance.now() };
-    if (pending && performance.now() - pending.t0 < 80) pending.touchId = t.identifier;
-    if (drag && performance.now() - (drag.started || 0) < 80 && drag.touchId == null) drag.touchId = t.identifier;
-  }, { passive: true });
+    if ((pending && pending.id === t.identifier) || (drag && drag.id === t.identifier)) {
+      onPoint(t.identifier, t.clientX, t.clientY, "touch");
+      if ((drag || pending?.scrolling) && e.cancelable) e.preventDefault();
+    }
+  }, { passive: false });
 
   const onMove = (e) => {
-    onPoint(e.pointerId, e.clientX, e.clientY, e.pointerType || "mouse");
-    if ((same(drag, e.pointerId) || (pending?.scrolling && same(pending, e.pointerId))) && e.cancelable) e.preventDefault();
+    onPoint(e.pointerId, e.clientX, e.clientY, "mouse");
+    if (drag && drag.id === e.pointerId && e.cancelable) e.preventDefault();
   };
 
   const finish = (e, commit) => finishId(e.pointerId, commit);
-
-  const onCancel = (e) => {
-    if (same(drag, e.pointerId)) return;
-    if (!same(pending, e.pointerId)) return;
-    if (pending.scrolling || pending.type === "touch" || pending.type === "pen") return;
-    clearPending();
-  };
 
   strip.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" && e.key !== " ") return;
     const item = e.target?.closest?.(".reorder-item");
     if (!item || !strip.contains(item)) return;
     e.preventDefault();
-    const index = [...strip.querySelectorAll(".reorder-item")].indexOf(item);
+    const index = itemsNow().indexOf(item);
     if (index >= 0) invoke("Select", index);
   });
   strip.addEventListener("contextmenu", (e) => e.preventDefault(), true);
@@ -342,14 +423,13 @@ export function bind(strip, dotnet) {
   ensureDocument();
   sessions.add({
     strip,
-    owns: (e) => same(pending, e.pointerId) || same(drag, e.pointerId),
-    ownsId: (id) => same(pending, id) || same(drag, id),
+    owns: (e) => (pending && pending.id === e.pointerId) || (drag && drag.id === e.pointerId),
+    ownsId: (id) => (pending && pending.id === id) || (drag && drag.id === id),
     dragging: () => !!drag,
     locking: () => !!drag || !!pending?.scrolling,
     onMove,
     onPoint,
     finish,
     finishId,
-    onCancel,
   });
 }

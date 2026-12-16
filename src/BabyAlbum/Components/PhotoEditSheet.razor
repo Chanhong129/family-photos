@@ -55,7 +55,7 @@
                         var index = i;
                         var item = _photos[i];
                         <div role="button" tabindex="0" class="reorder-item @(item.Id == _activeId ? "on" : "")" data-index="@index" data-id="@item.Id" aria-label="@($"{index + 1}번 사진")">
-                            <AuthImage PhotoId="@item.Id" Variant="thumb" Alt="" />
+                            <AuthImage PhotoId="@item.Id" Variant="thumb" Alt="" Background="true" />
                             <span class="reorder-num">@(index + 1)</span>
                         </div>
                     }
