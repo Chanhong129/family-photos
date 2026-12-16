@@ -89,7 +89,7 @@
     <input @ref="_fabInput" id="album-fab-input" class="sr-only" type="file" accept="image/*,.heic,.heif" multiple />
     @if (AlbumTab)
     {
-        <button type="button" class="fab" onclick="document.getElementById('album-fab-input').click()" aria-label="사진 올리기"><Icon Name="plus" /></button>
+        <button type="button" class="fab" @onclick="StartUpload" aria-label="사진 추가"><Icon Name="plus" /></button>
     }
 
     <PhotoViewer />
@@ -201,12 +201,15 @@
         _fabBound = true;
     }
 
-    [JSInvokable]
-    public void OnFabPicked()
+    private void StartUpload()
     {
         Browse.UploadFrom = PathOnly;
+        Browse.FreshUpload = true;
         Nav.NavigateTo("/upload");
     }
+
+    [JSInvokable]
+    public void OnFabPicked() => StartUpload();
 
     private void OpenDrawer() => _drawer = true;
 

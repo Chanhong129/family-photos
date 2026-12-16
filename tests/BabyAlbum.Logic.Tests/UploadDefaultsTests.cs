@@ -17,6 +17,9 @@ public class UploadDefaultsTests
         var again = UploadDefaults.For("/?month=2026-12", Picked, Today);
         Assert.False(again.UseCaptureDate);
         Assert.Equal(Picked, again.ManualDate);
+        var reopened = UploadDefaults.For("/upload", Picked, Today);
+        Assert.False(reopened.UseCaptureDate);
+        Assert.Equal(Picked, reopened.ManualDate);
     }
 
     [Fact]

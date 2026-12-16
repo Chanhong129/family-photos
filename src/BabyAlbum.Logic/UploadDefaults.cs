@@ -11,7 +11,7 @@ public static class UploadDefaults
     public static Choice For(string? page, string? selectedDay, string today)
     {
         var manualToday = Iso(today) ?? today;
-        if (IsCalendar(page) && Iso(selectedDay) is { } picked)
+        if (Iso(selectedDay) is { } picked && (IsCalendar(page) || page == "/upload"))
             return new Choice(false, picked);
         return new Choice(true, manualToday);
     }

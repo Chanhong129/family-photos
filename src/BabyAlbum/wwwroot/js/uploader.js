@@ -334,6 +334,22 @@ async function forgetItem(id) {
   } catch { /* ignore */ }
 }
 
+export async function clearQueue() {
+  queue.clear();
+  pending = null;
+  try {
+    const database = await db();
+    await new Promise((resolve, reject) => {
+      const tx = database.transaction("queue", "readwrite");
+      tx.objectStore("queue").clear();
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    /* 지우지 못해도 이번 화면은 비웁니다. */
+  }
+}
+
 export async function restoreQueue() {
   const database = await db();
   const rows = await new Promise((resolve, reject) => {
