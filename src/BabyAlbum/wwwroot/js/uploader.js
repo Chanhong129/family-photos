@@ -208,7 +208,7 @@ export async function uploadOne(id, apiBase, accessCode, uploaderName, batchId, 
     queue.delete(id);
     await forgetItem(id);
     await report(100);
-    return { ok: true };
+    return { ok: true, id: photoId };
   } catch (err) {
     const message = err && err.message ? err.message : "사진을 준비하지 못했어요.";
     if (/decode|bitmap|supported/i.test(message)) {

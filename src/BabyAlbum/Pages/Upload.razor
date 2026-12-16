@@ -2,6 +2,7 @@
 @inject IJSRuntime JS
 @inject LocalSettings Settings
 @inject UploadHub Hub
+@inject PhotoApi Api
 @inject BrowseState Browse
 @implements IAsyncDisposable
 
@@ -35,6 +36,41 @@
         <p class="error">@_error</p>
     }
 
+    @if (ReadyCount > 1)
+    {
+        <span class="edit-label">사진 순서</span>
+        <div class="reorder upload-reorder" @ref="_strip">
+            @foreach (var row in _items.Where(item => !string.IsNullOrEmpty(item.Id) && item.Status == "ready").Select((item, index) => (item, index)))
+            {
+                var index = row.index;
+                var entry = row.item;
+                <button type="button" class="reorder-item" data-index="@index" data-id="@entry.Id" aria-label="@($"{index + 1}번 사진")">
+                    @if (entry.PreviewUrl is not null)
+                    {
+                        <img src="@entry.PreviewUrl" alt="" />
+                    }
+                    <span class="reorder-num">@(index + 1)</span>
+                </button>
+            }
+        </div>
+        <p class="reorder-hint">길게 눌러 끌면 순서가 바뀌고, 옆으로 밀면 더 볼 수 있어요.</p>
+    }
+    @if (ReadyCount > 0)
+    {
+        <label class="check">
+            <input type="checkbox" checked="@_bulkMemo" @onchange="ToggleBulk" />
+            <span>
+                <strong>메모 일괄 적용</strong>
+                <em>켜 두면 같은 메모가 모든 사진에 들어가요.</em>
+            </span>
+        </label>
+        @if (_bulkMemo)
+        {
+            <label class="sr-only" for="bulk-memo">모든 사진 메모</label>
+            <input id="bulk-memo" class="upload-date" maxlength="140" placeholder="모든 사진에 넣을 메모" value="@_sharedMemo" @oninput="SharedMemo" />
+        }
+    }
+
     <ul class="queue">
         @foreach (var item in _items)
         {
@@ -51,8 +87,11 @@
                     }
                     else
                     {
-                        <label class="sr-only" for="@($"memo-{item.Id}")">메모</label>
-                        <input id="@($"memo-{item.Id}")" maxlength="140" placeholder="짧은 메모 (선택)" value="@item.Memo" @oninput="e => Memo(item, e)" disabled="@(item.Status != "ready")" />
+                        @if (!_bulkMemo)
+                        {
+                            <label class="sr-only" for="@($"memo-{item.Id}")">메모</label>
+                            <input id="@($"memo-{item.Id}")" maxlength="140" placeholder="짧은 메모 (선택)" value="@item.Memo" @oninput="e => Memo(item, e)" disabled="@(item.Status != "ready")" />
+                        }
                         @if (_useCapture)
                         {
                             <input type="date" value="@item.TakenDate" @onchange="e => Date(item, e)" disabled="@(item.Status != "ready")" aria-label="찍은 날짜" />
@@ -98,6 +137,10 @@
     private string _name = "";
     private bool _useCapture = true;
     private string _manualDate = "";
+    private bool _bulkMemo = UploadBatch.BulkMemoByDefault;
+    private string _sharedMemo = "";
+    private ElementReference _strip;
+    private bool _reorderBound;
     private bool _running;
     private string? _error;
     private bool _bound;
@@ -121,7 +164,11 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_bound) return;
+        if (_bound)
+        {
+            await BindReorder();
+            return;
+        }
         _mod ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/uploader.js");
         _self ??= DotNetObjectReference.Create(this);
         await _mod.InvokeVoidAsync("bindDrop", _drop, _self);
@@ -133,6 +180,19 @@
         var extra = restored.Where(item => !string.IsNullOrEmpty(item.Id) && !known.Contains(item.Id)).ToArray();
         if (extra.Length > 0) await OnFilesAdded(extra);
         _bound = true;
+    }
+
+    private async Task BindReorder()
+    {
+        if (ReadyCount < 2)
+        {
+            _reorderBound = false;
+            return;
+        }
+        if (_reorderBound || _self is null) return;
+        var reorder = await JS.InvokeAsync<IJSObjectReference>("import", "./js/photoReorder.js");
+        await reorder.InvokeVoidAsync("bind", _strip, _self);
+        _reorderBound = true;
     }
 
     private async Task Pick()
@@ -153,6 +213,7 @@
                 PreviewUrl = file.PreviewUrl,
                 ExifDate = file.ExifDate,
                 TakenDate = UploadDefaults.Effective(file.ExifDate, _useCapture, _manualDate, Today()),
+                Memo = _bulkMemo ? _sharedMemo : "",
                 Error = file.Error,
                 Status = string.IsNullOrEmpty(file.Id) || file.Error is not null ? "error" : "ready",
             };
@@ -161,6 +222,45 @@
                 await _mod.InvokeVoidAsync("setMeta", item.Id, item.Memo, item.TakenDate);
         }
         await InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public void Select(int index) { _ = index; }
+
+    [JSInvokable]
+    public void ApplyOrder(string[] ids)
+    {
+        var current = _items.Select(item => item.Id ?? "").Where(id => id.Length > 0).ToList();
+        var arranged = UploadBatch.Arrange(current, ids);
+        var byId = _items.Where(item => !string.IsNullOrEmpty(item.Id)).ToDictionary(item => item.Id!, StringComparer.Ordinal);
+        var next = arranged.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
+        next.AddRange(_items.Where(item => string.IsNullOrEmpty(item.Id)));
+        _items.Clear();
+        _items.AddRange(next);
+        _reorderBound = false;
+    }
+
+    private async Task ToggleBulk(ChangeEventArgs e)
+    {
+        _bulkMemo = e.Value is bool on && on;
+        if (_bulkMemo) await ApplySharedMemo();
+    }
+
+    private async Task SharedMemo(ChangeEventArgs e)
+    {
+        _sharedMemo = e.Value?.ToString() ?? "";
+        if (_bulkMemo) await ApplySharedMemo();
+    }
+
+    private async Task ApplySharedMemo()
+    {
+        var memos = UploadBatch.Memos(_items.Select(item => item.Memo).ToList(), _sharedMemo, true);
+        for (var i = 0; i < _items.Count; i++)
+        {
+            _items[i].Memo = memos[i];
+            if (_mod is not null && _items[i].Id is not null)
+                await _mod.InvokeVoidAsync("setMeta", _items[i].Id, _items[i].Memo, _items[i].TakenDate);
+        }
     }
 
     private async Task ToggleCapture(ChangeEventArgs e)
@@ -257,6 +357,8 @@
                         item.Status = "ready";
                     }
                 }
+                if (run.PhotoIds is { Count: > 1 })
+                    await Api.ReorderAsync(run.PhotoIds);
                 if (run.Error is null && run.Succeeded > 0) Browse.ForgetLists();
             }
         }
