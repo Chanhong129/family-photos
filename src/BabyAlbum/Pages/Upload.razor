@@ -44,13 +44,13 @@
             {
                 var index = row.index;
                 var entry = row.item;
-                <button type="button" class="reorder-item" @key="entry.Id" draggable="false" data-index="@index" data-id="@entry.Id" aria-label="@($"{index + 1}번 사진")" @oncontextmenu:preventDefault="true">
+                <div role="button" tabindex="0" class="reorder-item" @key="entry.Id" data-index="@index" data-id="@entry.Id" aria-label="@($"{index + 1}번 사진")">
                     @if (entry.PreviewUrl is not null)
                     {
                         <img src="@entry.PreviewUrl" alt="" draggable="false" />
                     }
                     <span class="reorder-num">@(index + 1)</span>
-                </button>
+                </div>
             }
         </div>
         <p class="reorder-hint">길게 눌러 끌면 순서가 바뀌고, 옆으로 밀면 더 볼 수 있어요.</p>
@@ -71,13 +71,13 @@
         }
     }
 
-    <ul class="queue">
+    <ul class="queue" @oncontextmenu:preventDefault="true">
         @foreach (var item in _items)
         {
             <li class="@item.Status">
                 @if (item.PreviewUrl is not null)
                 {
-                    <img src="@item.PreviewUrl" alt="" />
+                    <img src="@item.PreviewUrl" alt="" draggable="false" />
                 }
                 <div>
                     <strong>@item.Name</strong>
@@ -313,6 +313,64 @@
             await _mod.InvokeVoidAsync("setMeta", item.Id, item.Memo, item.TakenDate);
     }
 
+    private async Task PlaceAtEnd(IReadOnlyList<QueuedFile> ready, IReadOnlyList<string> photoIds)
+    {
+        var count = Math.Min(ready.Count, photoIds.Count);
+        if (count == 0) return;
+        var dates = new List<string>();
+        var chosen = new List<(string Id, string Date)>();
+        for (var i = 0; i < count; i++)
+        {
+            var date = (ready[i].TakenDate ?? "").Trim();
+            if (date.Length == 0) continue;
+            if (!dates.Contains(date, StringComparer.Ordinal)) dates.Add(date);
+            chosen.Add((photoIds[i], date));
+        }
+        if (chosen.Count == 0) return;
+
+        var listed = new List<PhotoDto>();
+        foreach (var date in dates)
+        {
+            string? cursor = null;
+            do
+            {
+                var page = await Api.ListAsync(date, cursor, 60, "asc");
+                listed.AddRange(page.Items);
+                cursor = page.NextCursor;
+            }
+            while (!string.IsNullOrEmpty(cursor));
+        }
+
+        var byId = new Dictionary<string, PhotoDto>(StringComparer.Ordinal);
+        foreach (var photo in listed)
+        {
+            if (!byId.ContainsKey(photo.Id)) byId[photo.Id] = photo;
+        }
+
+        string GroupOf(PhotoDto photo) => PhotoGroups.GroupKey(photo.BatchId, photo.MemberId, photo.UploaderName, photo.TakenDate);
+        string Fallback(string date) => PhotoGroups.Key(string.IsNullOrWhiteSpace(Settings.MemberId) ? null : Settings.MemberId, NameNow, date);
+
+        var incoming = new List<UploadBatch.BatchPhoto>();
+        foreach (var (id, date) in chosen)
+        {
+            var group = byId.TryGetValue(id, out var row) ? GroupOf(row) : Fallback(date);
+            incoming.Add(new UploadBatch.BatchPhoto(id, date, group, null, null));
+        }
+
+        var wanted = incoming.Select(photo => photo.Group).ToHashSet(StringComparer.Ordinal);
+        var saved = new List<UploadBatch.BatchPhoto>();
+        foreach (var photo in listed)
+        {
+            if (!Settings.CanEdit(photo.MemberId, photo.UploaderName)) continue;
+            var group = GroupOf(photo);
+            if (!wanted.Contains(group)) continue;
+            saved.Add(new UploadBatch.BatchPhoto(photo.Id, photo.TakenDate, group, photo.SortOrder, photo.TakenAt));
+        }
+
+        foreach (var order in UploadBatch.AppendNew(saved, incoming))
+            await Api.ReorderAsync(order);
+    }
+
     private async Task Remove(QueuedFile item)
     {
         _items.Remove(item);
@@ -359,9 +417,12 @@
                         item.Status = "ready";
                     }
                 }
-                if (run.PhotoIds is { Count: > 1 })
-                    await Api.ReorderAsync(run.PhotoIds);
-                if (run.Error is null && run.Succeeded > 0) Browse.ForgetLists();
+                if (run.Error is null && run.Succeeded > 0)
+                {
+                    if (run.PhotoIds is { Count: > 0 })
+                        await PlaceAtEnd(ready, run.PhotoIds);
+                    Browse.ForgetLists();
+                }
             }
         }
         catch (Exception ex)
