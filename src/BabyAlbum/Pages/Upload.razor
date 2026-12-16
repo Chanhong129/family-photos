@@ -44,10 +44,10 @@
             {
                 var index = row.index;
                 var entry = row.item;
-                <button type="button" class="reorder-item" data-index="@index" data-id="@entry.Id" aria-label="@($"{index + 1}번 사진")">
+                <button type="button" class="reorder-item" @key="entry.Id" draggable="false" data-index="@index" data-id="@entry.Id" aria-label="@($"{index + 1}번 사진")" @oncontextmenu:preventDefault="true">
                     @if (entry.PreviewUrl is not null)
                     {
-                        <img src="@entry.PreviewUrl" alt="" />
+                        <img src="@entry.PreviewUrl" alt="" draggable="false" />
                     }
                     <span class="reorder-num">@(index + 1)</span>
                 </button>
@@ -238,11 +238,13 @@
         _items.Clear();
         _items.AddRange(next);
         _reorderBound = false;
+        StateHasChanged();
     }
 
     private async Task ToggleBulk(ChangeEventArgs e)
     {
         _bulkMemo = e.Value is bool on && on;
+        _reorderBound = false;
         if (_bulkMemo) await ApplySharedMemo();
     }
 
