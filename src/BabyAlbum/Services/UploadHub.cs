@@ -58,6 +58,7 @@ public sealed class UploadHub : IAsyncDisposable
             var mod = await Module();
             _self ??= DotNetObjectReference.Create(this);
             var succeeded = 0;
+            var photoIds = new List<string>();
             foreach (var id in ids)
             {
                 var result = await mod.InvokeAsync<JsUploadResult>(
@@ -66,8 +67,9 @@ public sealed class UploadHub : IAsyncDisposable
                 if (!result.Ok)
                 {
                     Message = string.IsNullOrWhiteSpace(result.Error) ? "사진을 올리지 못했어요." : result.Error;
-                    return new UploadRun(succeeded, Message);
+                    return new UploadRun(succeeded, Message, photoIds);
                 }
+                if (!string.IsNullOrEmpty(result.Id)) photoIds.Add(result.Id);
                 succeeded++;
                 Completed = succeeded;
                 Percent = 100;
@@ -75,7 +77,7 @@ public sealed class UploadHub : IAsyncDisposable
                 Notify();
             }
             Message = "다 올렸어요";
-            return new UploadRun(succeeded, null);
+            return new UploadRun(succeeded, null, photoIds);
         }
         catch (Exception ex)
         {
@@ -118,7 +120,8 @@ public sealed class UploadHub : IAsyncDisposable
     {
         public bool Ok { get; set; }
         public string? Error { get; set; }
+        public string? Id { get; set; }
     }
 }
 
-public sealed record UploadRun(int Succeeded, string? Error);
+public sealed record UploadRun(int Succeeded, string? Error, IReadOnlyList<string>? PhotoIds = null);

@@ -158,10 +158,12 @@ window.babyAlbum = {
       if (!el) return false;
       const bar = document.querySelector(".topbar");
       const sw = document.querySelector(".view-switch");
-      let offset = bar ? bar.getBoundingClientRect().bottom : 0;
+      const headerBottom = bar ? bar.getBoundingClientRect().bottom : 0;
+      let offset = headerBottom;
       if (sw) {
-        const gap = parseFloat(getComputedStyle(sw).marginBottom) || 0;
-        offset = sw.getBoundingClientRect().bottom + gap;
+        const stickyTop = parseFloat(getComputedStyle(sw).top);
+        const top = Number.isFinite(stickyTop) ? stickyTop : headerBottom;
+        offset = top + sw.getBoundingClientRect().height;
       }
       const top = el.getBoundingClientRect().top + window.scrollY - offset;
       window.scrollTo(0, Math.max(0, top));
