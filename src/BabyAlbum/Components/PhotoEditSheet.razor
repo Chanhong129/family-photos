@@ -54,10 +54,10 @@
                     {
                         var index = i;
                         var item = _photos[i];
-                        <button type="button" class="reorder-item @(item.Id == _activeId ? "on" : "")" data-index="@index" data-id="@item.Id" aria-label="@($"{index + 1}번 사진")">
+                        <div role="button" tabindex="0" class="reorder-item @(item.Id == _activeId ? "on" : "")" data-index="@index" data-id="@item.Id" aria-label="@($"{index + 1}번 사진")">
                             <AuthImage PhotoId="@item.Id" Variant="thumb" Alt="" />
                             <span class="reorder-num">@(index + 1)</span>
-                        </button>
+                        </div>
                     }
                 </div>
                 <p class="reorder-hint">길게 눌러 끌면 순서가 바뀌고, 옆으로 밀면 더 볼 수 있어요.</p>
