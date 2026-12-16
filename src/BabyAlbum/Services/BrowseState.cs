@@ -20,6 +20,7 @@ public sealed class BrowseState
     public int GridScroll { get; set; }
     public string Page { get; set; } = "/";
     public string UploadFrom { get; set; } = "";
+    public bool FreshUpload { get; set; }
     public string? SelectedDay { get; private set; }
 
     public void SelectDay(string iso)
