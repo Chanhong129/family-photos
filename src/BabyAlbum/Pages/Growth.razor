@@ -25,7 +25,8 @@
         @foreach (var entry in _items.OrderByDescending(item => item.MeasuredOn))
         {
             var rows = Rows(entry);
-            <li>
+            <li class="growth-card @(Selected(entry) ? "on" : null)" role="button" tabindex="0"
+                @onclick="() => SelectCard(entry)" @onclick:stopPropagation="true">
                 <div class="growth-head">
                     <strong>@Formatting.DayHeading(entry.MeasuredOn)</strong>
                     @if (!string.IsNullOrWhiteSpace(entry.Memo))
@@ -34,7 +35,7 @@
                     }
                     @if (Settings.IsAdmin)
                     {
-                        <button type="button" class="icon-btn tiny" @onclick="() => Edit(entry)" aria-label="고치기"><Icon Name="pencil" /></button>
+                        <button type="button" class="icon-btn tiny" @onclick="() => Edit(entry)" @onclick:stopPropagation="true" aria-label="고치기"><Icon Name="pencil" /></button>
                     }
                 </div>
                 @if (rows.Count > 0)
@@ -67,7 +68,7 @@
     <button type="button" class="btn primary" @onclick="Save">저장</button>
     @if (_editing is not null)
     {
-        <button type="button" class="btn danger" @onclick="Remove">지우기</button>
+        <button type="button" class="btn danger" @onclick="Remove" @onclick:stopPropagation="true">지우기</button>
     }
     }
     else
@@ -177,6 +178,28 @@
 
     private void CloseTip() => _focus = null;
 
+    private bool Selected(GrowthEntry entry) =>
+        _focus is { Recorded: true } focus && string.Equals(focus.Date, entry.MeasuredOn, StringComparison.Ordinal);
+
+    private async Task SelectCard(GrowthEntry entry)
+    {
+        var metric = GrowthSelection.MetricFor(entry.HeightCm, entry.WeightKg, entry.HeadCm, _metric);
+        if (metric is null) return;
+        if (Selected(entry) && string.Equals(metric, _metric, StringComparison.Ordinal))
+        {
+            CloseTip();
+            return;
+        }
+        _metric = metric;
+        var months = DateOnly.TryParse(entry.MeasuredOn, out var day)
+            ? GrowthRank.AgeMonths(Settings.BirthDate, day)
+            : 0;
+        _focus = new ChartFocus(true, entry.MeasuredOn, months);
+        await InvokeAsync(StateHasChanged);
+        try { await JS.InvokeVoidAsync("babyAlbum.revealChart"); }
+        catch (JSException) { }
+    }
+
     private Task OnFocus(ChartFocus focus)
     {
         _focus = focus.Recorded
@@ -193,7 +216,7 @@
         if (_outside) return;
         _outside = true;
         _self = DotNetObjectReference.Create(this);
-        await JS.InvokeVoidAsync("babyAlbum.bindOutside", ".chart-wrap, .segment", _self);
+        await JS.InvokeVoidAsync("babyAlbum.bindOutside", ".chart-wrap, .segment, .growth-timeline", _self);
     }
 
     [JSInvokable]
