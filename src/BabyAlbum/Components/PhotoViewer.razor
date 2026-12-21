@@ -23,8 +23,9 @@
             }
             <p class="viewer-date">@Formatting.DayHeading(photo.TakenDate)</p>
             <p class="muted">@photo.UploaderName · @Formatting.Time(photo.UploadedAt)</p>
-            <PhotoActions Photo="photo" OnDeleted="AfterDelete" OnChanged="Viewer.Notify" />
+            <PhotoActions Photo="photo" OnDeleted="AfterDelete" OnChanged="Viewer.Notify" OnComment="Viewer.OpenComments" />
         </div>
+        <CommentPanel PhotoId="@photo.Id" Open="Viewer.CommentsOpen" CountChanged="OnCommentCount" OnClose="Viewer.CloseComments" />
     </div>
 }
 
@@ -42,7 +43,11 @@
             _focused = true;
             try { await _root.FocusAsync(); } catch (Exception) { }
         }
-        if (!Viewer.IsOpen) _focused = false;
+        if (!Viewer.IsOpen)
+        {
+            _focused = false;
+            _seenId = null;
+        }
     }
 
     protected override void OnInitialized() => Viewer.Changed += OnChanged;
@@ -59,8 +64,20 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
+    private void OnCommentCount(int count)
+    {
+        if (Viewer.Current is not { } photo) return;
+        photo.CommentCount = count;
+        Viewer.Notify();
+    }
+
     private async Task RequestClose()
     {
+        if (Viewer.CommentsOpen)
+        {
+            Viewer.CloseComments();
+            return;
+        }
         var popped = false;
         try { popped = await JS.InvokeAsync<bool>("babyAlbum.requestClose"); }
         catch (JSException) { }
