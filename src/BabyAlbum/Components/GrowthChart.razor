@@ -1,9 +1,9 @@
 @inject IJSRuntime JS
+@implements IAsyncDisposable
 
 <div class="chart-wrap" @onclick:stopPropagation="true">
     <p class="chart-axis">@Axis</p>
-    <svg class="chart" viewBox="0 0 320 210" role="img" aria-label="@Axis" @ref="_svg"
-         @onpointerdown="Down" @onpointermove="Move" @onpointerup="Up" @onpointercancel="Up">
+    <svg class="chart" viewBox="0 0 320 210" role="img" aria-label="@Axis" @ref="_svg">
         <line x1="36" y1="12" x2="36" y2="176" />
         <line x1="36" y1="176" x2="308" y2="176" />
         @if (Series is not null && Table is not null)
@@ -71,7 +71,10 @@
     [Parameter] public EventCallback FocusCleared { get; set; }
 
     private ElementReference _svg;
-    private long _pid = -1;
+    private DotNetObjectReference<GrowthChart>? _self;
+    private bool _bound;
+    private bool _scrubbing;
+    private bool _pendingToggle;
     private bool _dismissed;
     private Tip? _tip;
     private double _left;
@@ -82,6 +85,15 @@
     protected override void OnParametersSet()
     {
         _tip = Focus is { } focus ? TipFor(focus) : null;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_bound) return;
+        _bound = true;
+        _self = DotNetObjectReference.Create(this);
+        try { await JS.InvokeVoidAsync("babyAlbum.bindGrowthChart", _svg, _self); }
+        catch (JSException) { _bound = false; }
     }
 
     private WhoSeries? Series => Metric switch
@@ -172,31 +184,79 @@
 
     private double Months(DateOnly day) => GrowthRank.AgeMonths(Birth, day);
 
-    private async Task Down(PointerEventArgs e)
+    [JSInvokable]
+    public async Task OnChartPointer(string phase, double clientX, string pointerType, int buttons)
     {
-        _pid = e.PointerId;
-        _dismissed = false;
-        try
+        if (phase is "hover")
         {
-            var box = await JS.InvokeAsync<Box>("babyAlbum.box", _svg);
-            Remember(box);
-            await JS.InvokeVoidAsync("babyAlbum.capture", _svg, _pid);
+            if (!string.Equals(pointerType, "mouse", StringComparison.Ordinal) || buttons != 0) return;
+            await MeasureAsync();
+            await Pick(clientX, tap: false);
+            return;
         }
+        if (phase is "down")
+        {
+            _scrubbing = true;
+            _pendingToggle = false;
+            _dismissed = false;
+            await MeasureAsync();
+            var focus = await FocusAt(clientX);
+            if (focus is null) return;
+            if (Focus is { } current && GrowthPick.SameTap(current, focus.Value))
+            {
+                _pendingToggle = true;
+                return;
+            }
+            await Pick(clientX, tap: false);
+            return;
+        }
+        if (phase is "move")
+        {
+            if (!_scrubbing || _dismissed) return;
+            _pendingToggle = false;
+            await Pick(clientX, tap: false);
+            return;
+        }
+        if (phase is "tapend")
+        {
+            _scrubbing = false;
+            if (_pendingToggle)
+            {
+                _pendingToggle = false;
+                _dismissed = true;
+                await FocusCleared.InvokeAsync();
+            }
+            _dismissed = false;
+            return;
+        }
+        if (phase is "dragend")
+        {
+            _scrubbing = false;
+            _pendingToggle = false;
+            _dismissed = false;
+            await Pick(clientX, tap: false);
+        }
+    }
+
+    private async Task MeasureAsync()
+    {
+        try { Remember(await JS.InvokeAsync<Box>("babyAlbum.box", _svg)); }
         catch (JSException) { }
-        await Pick(e.ClientX, tap: true);
     }
 
-    private async Task Move(PointerEventArgs e)
+    private Task<ChartFocus?> FocusAt(double clientX)
     {
-        if (e.PointerId != _pid || _dismissed) return;
-        await Pick(e.ClientX, tap: false);
-    }
-
-    private void Up(PointerEventArgs e)
-    {
-        if (e.PointerId != _pid) return;
-        _pid = -1;
-        _dismissed = false;
+        if (Table is null || Series is null || _width <= 0) return Task.FromResult<ChartFocus?>(null);
+        var vx = Math.Clamp((clientX - _left) / _width * 320, 36, 308);
+        var plotted = new List<GrowthEntry>();
+        var xs = new List<double>();
+        foreach (var entry in Entries)
+        {
+            if (Point(entry) is not { } dot) continue;
+            plotted.Add(entry);
+            xs.Add(dot.X);
+        }
+        return Task.FromResult<ChartFocus?>(GrowthPick.At(vx, xs, plotted.Select(item => item.MeasuredOn).ToList(), plotted.Select(item => Months(ParseDay(item.MeasuredOn))).ToList()));
     }
 
     private async Task HideTip(PointerEventArgs e)
@@ -249,28 +309,26 @@
 
     private async Task Pick(double clientX, bool tap)
     {
-        if (Table is null || Series is null || _width <= 0) return;
-        var vx = Math.Clamp((clientX - _left) / _width * 320, 36, 308);
-        var plotted = new List<GrowthEntry>();
-        var xs = new List<double>();
-        foreach (var entry in Entries)
-        {
-            if (Point(entry) is not { } dot) continue;
-            plotted.Add(entry);
-            xs.Add(dot.X);
-        }
-        var focus = GrowthPick.At(vx, xs, plotted.Select(item => item.MeasuredOn).ToList(), plotted.Select(item => Months(ParseDay(item.MeasuredOn))).ToList());
+        var focus = await FocusAt(clientX);
+        if (focus is null) return;
         if (Focus is { } current)
         {
-            if (tap && GrowthPick.SameTap(current, focus))
+            if (tap && GrowthPick.SameTap(current, focus.Value))
             {
                 _dismissed = true;
                 await FocusCleared.InvokeAsync();
                 return;
             }
-            if (GrowthPick.Same(current, focus)) return;
+            if (GrowthPick.Same(current, focus.Value)) return;
         }
-        await FocusChanged.InvokeAsync(focus);
+        await FocusChanged.InvokeAsync(focus.Value);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("babyAlbum.unbindGrowthChart"); }
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException) { }
+        _self?.Dispose();
     }
 
     private static DateOnly ParseDay(string iso) =>

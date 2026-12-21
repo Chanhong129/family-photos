@@ -1090,10 +1090,17 @@ html.dark .fab {
 }
 .moment-form { margin-bottom: 1rem; }
 .timeline.growth-timeline li { display: block; }
-.timeline.growth-timeline li.growth-card { cursor: pointer; }
+.timeline.growth-timeline li.growth-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.15rem;
+}
+.growth-card-main { cursor: pointer; min-width: 0; }
 .timeline.growth-timeline li.growth-card.on {
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 72%, transparent);
 }
+.growth-edit-form { display: grid; gap: 0.7rem; padding-bottom: 0.4rem; }
 .growth-head { display: flex; align-items: center; gap: 0.4rem; }
 .growth-head strong { margin-right: auto; }
 .age-tag {
@@ -1111,7 +1118,7 @@ html.dark .fab {
 .chips button { border: 1px solid var(--line); background: var(--bg-2); border-radius: 999px; padding: 0.4rem 0.75rem; }
 .chips button.on { border-color: var(--accent); color: var(--accent); }
 .viewer-frame { position: relative; }
-.chart { width: 100%; height: auto; background: var(--bg-2); border-radius: 16px; }
+.chart { width: 100%; height: auto; background: var(--bg-2); border-radius: 16px; touch-action: none; cursor: crosshair; }
 .chart line, .chart polyline { fill: none; stroke: var(--muted); stroke-width: 1.4; }
 .chart polyline.mid { stroke: var(--accent); stroke-width: 2; }
 .chart .dot { fill: var(--accent); }

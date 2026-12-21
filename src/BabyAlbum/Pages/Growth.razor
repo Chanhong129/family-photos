@@ -25,35 +25,38 @@
         @foreach (var entry in _items.OrderByDescending(item => item.MeasuredOn))
         {
             var rows = Rows(entry);
-            <li class="growth-card @(Selected(entry) ? "on" : null)" role="button" tabindex="0"
-                @onclick="() => SelectCard(entry)" @onclick:stopPropagation="true">
-                <div class="growth-head">
-                    <strong>@Formatting.DayHeading(entry.MeasuredOn)</strong>
-                    @if (!string.IsNullOrWhiteSpace(entry.Memo))
-                    {
-                        <span class="age-tag">@entry.Memo</span>
-                    }
-                    @if (Settings.IsAdmin)
-                    {
-                        <button type="button" class="icon-btn tiny" @onclick="() => Edit(entry)" @onclick:stopPropagation="true" aria-label="고치기"><Icon Name="pencil" /></button>
-                    }
-                </div>
-                @if (rows.Count > 0)
-                {
-                    <div class="measure-grid">
-                        @foreach (var row in rows)
+            <li class="growth-card @(Selected(entry) ? "on" : null)">
+                <div class="growth-card-main" role="button" tabindex="0"
+                     @onclick="() => SelectCard(entry)" @onclick:stopPropagation="true">
+                    <div class="growth-head">
+                        <strong>@Formatting.DayHeading(entry.MeasuredOn)</strong>
+                        @if (!string.IsNullOrWhiteSpace(entry.Memo))
                         {
-                            <span>@row.Label</span>
-                            <span class="val">@row.Value</span>
-                            <span class="delta">@row.Delta</span>
+                            <span class="age-tag">@entry.Memo</span>
                         }
                     </div>
+                    @if (rows.Count > 0)
+                    {
+                        <div class="measure-grid">
+                            @foreach (var row in rows)
+                            {
+                                <span>@row.Label</span>
+                                <span class="val">@row.Value</span>
+                                <span class="delta">@row.Delta</span>
+                            }
+                        </div>
+                    }
+                </div>
+                @if (Settings.IsAdmin)
+                {
+                    <button type="button" class="icon-btn tiny growth-edit" @onclick="() => Edit(entry)" @onclick:stopPropagation="true" aria-label="고치기"><Icon Name="pencil" /></button>
                 }
             </li>
         }
     </ul>
     @if (Settings.IsAdmin)
     {
+    <div id="growth-edit" class="growth-edit-form">
     <h2>@(_editing is null ? "새로 적기" : "고치기")</h2>
     <label>날짜</label>
     <input type="date" value="@_date" @onchange="e => _date = e.Value?.ToString() ?? _date" />
@@ -65,11 +68,13 @@
     <input @bind="_head" inputmode="decimal" />
     <label>메모</label>
     <input @bind="_memo" maxlength="140" />
-    <button type="button" class="btn primary" @onclick="Save">저장</button>
+    <button type="button" class="btn primary" @onclick="Save" @onclick:stopPropagation="true">저장</button>
     @if (_editing is not null)
     {
+        <button type="button" class="btn" @onclick="CancelEdit" @onclick:stopPropagation="true">취소</button>
         <button type="button" class="btn danger" @onclick="Remove" @onclick:stopPropagation="true">지우기</button>
     }
+    </div>
     }
     else
     {
@@ -130,7 +135,7 @@
 
     private sealed record MeasureRow(string Label, string Value, string Delta);
 
-    private void Edit(GrowthEntry entry)
+    private async Task Edit(GrowthEntry entry)
     {
         _editing = entry.Id;
         _date = entry.MeasuredOn;
@@ -138,6 +143,16 @@
         _weight = entry.WeightKg?.ToString() ?? "";
         _head = entry.HeadCm?.ToString() ?? "";
         _memo = entry.Memo ?? "";
+        await InvokeAsync(StateHasChanged);
+        try { await JS.InvokeVoidAsync("babyAlbum.revealEdit"); }
+        catch (JSException) { }
+    }
+
+    private void CancelEdit()
+    {
+        _editing = null;
+        _date = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+        _height = _weight = _head = _memo = "";
     }
 
     private async Task Save()

@@ -175,6 +175,81 @@ window.babyAlbum = {
     setTimeout(go, 320);
     return found;
   },
+  revealEdit() {
+    const go = () => {
+      const el = document.querySelector("#growth-edit");
+      if (!el) return;
+      const bar = document.querySelector(".topbar");
+      const nav = document.querySelector(".bottomnav");
+      const headerBottom = bar ? bar.getBoundingClientRect().bottom : 0;
+      const navTop = nav ? nav.getBoundingClientRect().top : window.innerHeight;
+      const buttons = el.querySelectorAll("button");
+      const last = buttons.length ? buttons[buttons.length - 1] : el;
+      const overflow = last.getBoundingClientRect().bottom - (navTop - 10);
+      if (overflow > 0) {
+        window.scrollTo({ top: Math.max(0, window.scrollY + overflow), behavior: "smooth" });
+        return;
+      }
+      const headingGap = el.getBoundingClientRect().top - (headerBottom + 8);
+      if (headingGap < 0) window.scrollTo({ top: Math.max(0, window.scrollY + headingGap), behavior: "smooth" });
+    };
+    requestAnimationFrame(() => requestAnimationFrame(go));
+    setTimeout(go, 120);
+  },
+  bindGrowthChart(svg, dotnet) {
+    this.unbindGrowthChart();
+    if (!svg || !dotnet) return;
+    const state = { id: null, startX: 0, moved: false, raf: 0, x: 0, type: "", buttons: 0 };
+    const send = (phase, x, type, buttons) => dotnet.invokeMethodAsync("OnChartPointer", phase, x, type || "", buttons || 0);
+    const flush = () => {
+      state.raf = 0;
+      send(state.id == null ? "hover" : "move", state.x, state.type, state.buttons);
+    };
+    const onDown = (event) => {
+      state.id = event.pointerId;
+      state.startX = event.clientX;
+      state.moved = false;
+      state.type = event.pointerType;
+      state.buttons = event.buttons;
+      try { svg.setPointerCapture(event.pointerId); } catch { /* already released */ }
+      send("down", event.clientX, event.pointerType, event.buttons);
+    };
+    const onMove = (event) => {
+      const hover = event.pointerType === "mouse" && event.buttons === 0 && state.id == null;
+      if (!hover && event.pointerId !== state.id) return;
+      if (!hover && Math.abs(event.clientX - state.startX) > 6) state.moved = true;
+      state.x = event.clientX;
+      state.type = event.pointerType;
+      state.buttons = event.buttons;
+      if (state.raf) return;
+      state.raf = requestAnimationFrame(flush);
+    };
+    const onUp = (event) => {
+      if (event.pointerId !== state.id) return;
+      if (state.raf) {
+        cancelAnimationFrame(state.raf);
+        state.raf = 0;
+        send("move", state.x, state.type, state.buttons);
+      }
+      send(state.moved ? "dragend" : "tapend", event.clientX, event.pointerType, 0);
+      state.id = null;
+      state.moved = false;
+    };
+    svg.addEventListener("pointerdown", onDown);
+    svg.addEventListener("pointermove", onMove);
+    svg.addEventListener("pointerup", onUp);
+    svg.addEventListener("pointercancel", onUp);
+    this._growthChart = { svg, onDown, onMove, onUp };
+  },
+  unbindGrowthChart() {
+    const bound = this._growthChart;
+    if (!bound) return;
+    bound.svg.removeEventListener("pointerdown", bound.onDown);
+    bound.svg.removeEventListener("pointermove", bound.onMove);
+    bound.svg.removeEventListener("pointerup", bound.onUp);
+    bound.svg.removeEventListener("pointercancel", bound.onUp);
+    this._growthChart = null;
+  },
   revealChart() {
     const el = document.querySelector(".chart-wrap");
     if (!el) return;
