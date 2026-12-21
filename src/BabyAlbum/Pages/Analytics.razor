@@ -1,0 +1,286 @@
+@page "/analytics"
+@inject PhotoApi Api
+@inject ViewerState Viewer
+@inject NavigationManager Nav
+@inject AvatarBook Avatars
+@inject IJSRuntime JS
+
+<PageTitle>분석</PageTitle>
+
+<section class="analytics">
+    <div class="chips analytics-ranges" role="tablist" aria-label="기간">
+        @foreach (var item in Ranges)
+        {
+            var key = item.Key;
+            <button type="button" class="@(_range == key ? "on" : "")" @onclick="() => Load(key)">@item.Label</button>
+        }
+    </div>
+    <div class="segment analytics-tabs" role="tablist">
+        <button type="button" class="@(_tab == "overview" ? "on" : "")" @onclick='() => _tab = "overview"'>개요</button>
+        <button type="button" class="@(_tab == "activity" ? "on" : "")" @onclick='() => _tab = "activity"'>반응</button>
+        <button type="button" class="@(_tab == "top" ? "on" : "")" @onclick='() => _tab = "top"'>인기</button>
+        <button type="button" class="@(_tab == "family" ? "on" : "")" @onclick='() => _tab = "family"'>가족</button>
+    </div>
+
+    @if (_error is not null) { <p class="error">@_error</p> }
+    else if (_data is null) { <p class="hint">분석을 불러오는 중이에요.</p> }
+    else if (_tab == "overview")
+    {
+        <div class="metric-grid">
+            @Metric("조회수", _data.Summary.Views, _data.Summary.Delta?.Views)
+            @Metric("좋아요", _data.Summary.Likes, _data.Summary.Delta?.Likes)
+            @Metric("댓글", _data.Summary.Comments, _data.Summary.Delta?.Comments)
+            @Metric("올린 사진", _data.Summary.Uploads, _data.Summary.Delta?.Uploads)
+            @Metric("활동한 가족", _data.Summary.ActiveMembers, _data.Summary.Delta?.ActiveMembers)
+        </div>
+        <div class="chips">
+            @foreach (var metric in SeriesMetrics)
+            {
+                var key = metric.Key;
+                <button type="button" class="@(_series == key ? "on" : "")" @onclick="() => _series = key">@metric.Label</button>
+            }
+        </div>
+        <div class="analytics-chart" @ref="_chart"
+             @onpointerdown="ChartDown" @onpointermove="ChartMove" @onpointerup="ChartUp" @onpointercancel="ChartUp">
+            <svg viewBox="0 0 320 140" role="img" aria-label="일별 추이">
+                <polyline points="@ChartPoints" />
+                @if (_hover is int hover && hover >= 0 && hover < _data.Series.Count)
+                {
+                    <line class="cross" x1="@ChartX(hover)" y1="8" x2="@ChartX(hover)" y2="120" />
+                }
+            </svg>
+            @if (_hover is int tip && tip >= 0 && tip < _data.Series.Count)
+            {
+                var point = _data.Series[tip];
+                <p class="chart-tip analytics-tip">@point.Date · @SeriesValue(point)</p>
+            }
+        </div>
+        <div class="analytics-head">
+            <h2>최근 반응</h2>
+            <button type="button" class="text-btn" @onclick='() => _tab = "activity"'>전체 보기</button>
+        </div>
+        @foreach (var item in _data.Activity.Take(5))
+        {
+            @ActivityRow(item)
+        }
+        @if (_data.Activity.Count == 0) { <p class="hint">아직 반응이 없어요.</p> }
+    }
+    else if (_tab == "activity")
+    {
+        <div class="chips">
+            <button type="button" class="@(_kind == "all" ? "on" : "")" @onclick='() => _kind = "all"'>전체</button>
+            <button type="button" class="@(_kind == "comment" ? "on" : "")" @onclick='() => _kind = "comment"'>댓글</button>
+            <button type="button" class="@(_kind == "like" ? "on" : "")" @onclick='() => _kind = "like"'>좋아요</button>
+        </div>
+        @foreach (var item in FilteredActivity)
+        {
+            @ActivityRow(item)
+        }
+        @if (!FilteredActivity.Any()) { <p class="hint">이 기간에 반응이 없어요.</p> }
+    }
+    else if (_tab == "top")
+    {
+        <div class="chips">
+            <button type="button" class="@(_sort == "views" ? "on" : "")" @onclick='() => _sort = "views"'>조회수 순</button>
+            <button type="button" class="@(_sort == "likes" ? "on" : "")" @onclick='() => _sort = "likes"'>좋아요 순</button>
+            <button type="button" class="@(_sort == "comments" ? "on" : "")" @onclick='() => _sort = "comments"'>댓글 순</button>
+            <button type="button" class="@(_sort == "recent" ? "on" : "")" @onclick='() => _sort = "recent"'>최근 반응 순</button>
+        </div>
+        @foreach (var row in SortedContent.Select((item, index) => (item, index)))
+        {
+            var current = row.item;
+            <button type="button" class="analytics-row" @onclick="() => OpenContent(current)">
+                <span class="rank">@(row.index + 1)</span>
+                @Thumb(current.ThumbPhotoId, current.HasThumb, current.Kind)
+                <span class="analytics-copy">
+                    <strong>@(string.IsNullOrWhiteSpace(current.Title) ? current.TakenDate : current.Title)</strong>
+                    <em>@current.TakenDate · 조회 @current.Views · 좋아요 @current.Likes · 댓글 @current.Comments</em>
+                </span>
+            </button>
+        }
+    }
+    else
+    {
+        @foreach (var member in _data.Audience)
+        {
+            <article class="analytics-row family-row">
+                @{ var memberMark = Avatars.Resolve(member.Name); }
+                <UploaderMark Icon="@memberMark.Icon" Color="@memberMark.Color" />
+                <span class="analytics-copy">
+                    <strong>@member.Name</strong>
+                    <em>최근 접속 @When(member.LastSeenAt)</em>
+                    <em>조회 @member.Views · 좋아요 @member.Likes · 댓글 @member.Comments · 올림 @member.Uploads</em>
+                </span>
+            </article>
+        }
+    }
+</section>
+
+@code {
+    private static readonly (string Key, string Label)[] Ranges = [("7d", "7일"), ("28d", "28일"), ("90d", "90일"), ("all", "전체")];
+    private static readonly (string Key, string Label)[] SeriesMetrics = [("views", "조회수"), ("likes", "좋아요"), ("comments", "댓글"), ("uploads", "업로드")];
+
+    private AnalyticsDto? _data;
+    private string _range = "28d";
+    private string _tab = "overview";
+    private string _series = "views";
+    private string _kind = "all";
+    private string _sort = "views";
+    private string? _error;
+    private string _seen = "";
+    private int? _hover;
+    private ElementReference _chart;
+    private bool _scrubbing;
+
+    private IEnumerable<AnalyticsActivityDto> FilteredActivity =>
+        (_data?.Activity ?? []).Where(item => _kind == "all" || item.Kind == _kind);
+
+    private IEnumerable<AnalyticsContentDto> SortedContent => _sort switch
+    {
+        "likes" => (_data?.TopContent ?? []).OrderByDescending(item => item.Likes).ThenByDescending(item => item.Views),
+        "comments" => (_data?.TopContent ?? []).OrderByDescending(item => item.Comments).ThenByDescending(item => item.Views),
+        "recent" => (_data?.TopContent ?? []).OrderByDescending(item => item.LatestActivityAt ?? ""),
+        _ => (_data?.TopContent ?? []).OrderByDescending(item => item.Views).ThenByDescending(item => item.Likes),
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _seen = await JS.InvokeAsync<string>("babyAlbum.analyticsSeen"); }
+        catch (JSException) { }
+        await Load(_range);
+        try { await JS.InvokeVoidAsync("babyAlbum.markAnalyticsSeen"); }
+        catch (JSException) { }
+    }
+
+    private async Task Load(string range)
+    {
+        _range = AnalyticsText.NormalizeRange(range);
+        _error = null;
+        try { _data = await Api.GetAnalyticsAsync(_range, _seen); }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private RenderFragment Metric(string label, int value, int? delta) => __builder =>
+    {
+        <article class="metric-card">
+            <span>@label</span>
+            <strong>@value</strong>
+            @if (delta is int change)
+            {
+                <em class="@(change > 0 ? "up" : change < 0 ? "down" : null)">@AnalyticsText.Delta(value, value - change)</em>
+            }
+        </article>;
+    };
+
+    private RenderFragment ActivityRow(AnalyticsActivityDto item) => __builder =>
+    {
+        <button type="button" class="analytics-row" @onclick="() => OpenActivity(item)">
+            @Thumb(item.ThumbPhotoId, item.HasThumb, item.Target)
+            @{ var actorMark = Avatars.Resolve(item.ActorName); }
+            <UploaderMark Icon="@actorMark.Icon" Color="@actorMark.Color" />
+            <span class="analytics-copy">
+                <strong>@item.ActorName @(item.Kind == "like" ? "좋아해요" : "댓글")</strong>
+                <em>@(item.Kind == "comment" ? item.Body : item.Title)</em>
+                <em>@When(item.At)@(item.IsNew ? " · 새 반응" : "")</em>
+            </span>
+        </button>;
+    };
+
+    private RenderFragment Thumb(string? photoId, bool hasThumb, string kind) => __builder =>
+    {
+        if (hasThumb && !string.IsNullOrEmpty(photoId))
+        {
+            <AuthImage PhotoId="@photoId" Variant="thumb" Alt="" />
+        }
+        else
+        {
+            <span class="analytics-ph">@(kind == "moment" ? "순간" : "사진")</span>;
+        }
+    };
+
+    private async Task OpenActivity(AnalyticsActivityDto item)
+    {
+        if (item.Target == "moment") Nav.NavigateTo("/moments");
+        else await OpenPhoto(item.TargetId);
+    }
+
+    private async Task OpenContent(AnalyticsContentDto item)
+    {
+        if (item.Kind == "moment") Nav.NavigateTo("/moments");
+        else await OpenPhoto(item.Id);
+    }
+
+    private async Task OpenPhoto(string id)
+    {
+        try
+        {
+            var photo = await Api.GetPhotoAsync(id);
+            Viewer.Open([photo], 0);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private string ChartPoints
+    {
+        get
+        {
+            if (_data is null || _data.Series.Count == 0) return "";
+            var max = Math.Max(1, _data.Series.Max(SeriesValue));
+            return string.Join(" ", _data.Series.Select((point, index) =>
+            {
+                var x = ChartX(index);
+                var y = 120 - SeriesValue(point) / (double)max * 100;
+                return $"{x.ToString(System.Globalization.CultureInfo.InvariantCulture)},{y.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+            }));
+        }
+    }
+
+    private double ChartX(int index)
+    {
+        var count = Math.Max(1, (_data?.Series.Count ?? 1) - 1);
+        return 12 + index / (double)count * 296;
+    }
+
+    private int SeriesValue(AnalyticsPointDto point) => _series switch
+    {
+        "likes" => point.Likes,
+        "comments" => point.Comments,
+        "uploads" => point.Uploads,
+        _ => point.Views,
+    };
+
+    private void ChartDown(PointerEventArgs e)
+    {
+        _scrubbing = true;
+        _ = Hover(e.ClientX);
+    }
+
+    private void ChartMove(PointerEventArgs e)
+    {
+        if (_scrubbing || e.PointerType == "mouse") _ = Hover(e.ClientX);
+    }
+
+    private void ChartUp(PointerEventArgs e) => _scrubbing = false;
+
+    private async Task Hover(double clientX)
+    {
+        if (_data is null || _data.Series.Count == 0) return;
+        try
+        {
+            var box = await JS.InvokeAsync<ChartBox>("babyAlbum.box", _chart);
+            var t = box.Width <= 0 ? 0 : Math.Clamp((clientX - box.Left) / box.Width, 0, 1);
+            _hover = (int)Math.Round(t * (_data.Series.Count - 1));
+            StateHasChanged();
+        }
+        catch (JSException) { }
+    }
+
+    private static string When(string? iso) =>
+        DateTimeOffset.TryParse(iso, out var at) ? AnalyticsText.Relative(at, DateTimeOffset.UtcNow) : "";
+
+    private sealed class ChartBox
+    {
+        public double Left { get; set; }
+        public double Width { get; set; }
+    }
+}

@@ -54,6 +54,7 @@
         {
             _seenId = id;
             _heart = false;
+            if (!string.IsNullOrEmpty(id)) _ = Api.RecordViewAsync(id);
         }
         _ = InvokeAsync(StateHasChanged);
     }
