@@ -23,6 +23,22 @@ public class GrowthSelectionTests
     }
 
     [Fact]
+    public void ACardKeepsTheCurrentTabWhenThatValueExists()
+    {
+        Assert.Equal("weight", GrowthSelection.MetricFor(60, 5.4, null, "weight"));
+        Assert.Equal("height", GrowthSelection.MetricFor(63, null, 41.2, "height"));
+    }
+
+    [Fact]
+    public void ACardSwitchesToTheFirstTabThatHasAValue()
+    {
+        Assert.Equal("weight", GrowthSelection.MetricFor(null, 5.4, 41.2, "height"));
+        Assert.Equal("head", GrowthSelection.MetricFor(null, null, 41.2, "weight"));
+        Assert.Equal("height", GrowthSelection.MetricFor(60, 5.4, null, "head"));
+        Assert.Null(GrowthSelection.MetricFor(null, null, null, "height"));
+    }
+
+    [Fact]
     public void AMissingMetricSaysThereIsNoRecordForThatDay()
     {
         Assert.Equal("이 날짜 기록 없음", GrowthSelection.Callout(null, "cm", null));

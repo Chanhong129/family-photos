@@ -13,6 +13,23 @@ public static class GrowthSelection
         return string.IsNullOrWhiteSpace(selectedDate) ? null : selectedDate.Trim();
     }
 
+    /// <summary>현재 탭에 값이 있으면 그대로 두고, 없으면 키·몸무게·머리둘레 순으로 고릅니다.</summary>
+    public static string? MetricFor(double? height, double? weight, double? head, string current)
+    {
+        if (Has(current, height, weight, head)) return current;
+        if (height is not null) return "height";
+        if (weight is not null) return "weight";
+        if (head is not null) return "head";
+        return null;
+    }
+
+    private static bool Has(string metric, double? height, double? weight, double? head) => metric switch
+    {
+        "weight" => weight is not null,
+        "head" => head is not null,
+        _ => height is not null,
+    };
+
     public static double? Value(IReadOnlyList<GrowthMeasure> entries, string? date, string metric)
     {
         if (string.IsNullOrWhiteSpace(date)) return null;

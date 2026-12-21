@@ -175,6 +175,19 @@ window.babyAlbum = {
     setTimeout(go, 320);
     return found;
   },
+  revealChart() {
+    const el = document.querySelector(".chart-wrap");
+    if (!el) return;
+    const bar = document.querySelector(".topbar");
+    const nav = document.querySelector(".bottomnav");
+    const headerBottom = bar ? bar.getBoundingClientRect().bottom : 0;
+    const navTop = nav ? nav.getBoundingClientRect().top : window.innerHeight;
+    const rect = el.getBoundingClientRect();
+    const visible = Math.min(rect.bottom, navTop) - Math.max(rect.top, headerBottom);
+    if (visible >= Math.min(rect.height * 0.72, 168)) return;
+    const top = rect.top + window.scrollY - headerBottom - 8;
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  },
   scrollToY(y) {
     const top = Number(y) || 0;
     requestAnimationFrame(() => {
