@@ -12,6 +12,7 @@ public sealed class ViewerState
     public List<PhotoDto> Photos { get; private set; } = [];
     public int Index { get; private set; }
     public bool IsOpen { get; private set; }
+    public bool CommentsOpen { get; private set; }
     public bool HistoryPushed { get; set; }
     public event Action? Changed;
 
@@ -27,12 +28,27 @@ public sealed class ViewerState
     public PhotoDto? Current =>
         IsOpen && Index >= 0 && Index < Photos.Count ? Photos[Index] : null;
 
-    public void Open(List<PhotoDto> photos, int index)
+    public void Open(List<PhotoDto> photos, int index, bool comments = false)
     {
         if (photos.Count == 0) return;
         Photos = photos;
         Index = Math.Clamp(index, 0, photos.Count - 1);
         IsOpen = true;
+        CommentsOpen = comments;
+        Changed?.Invoke();
+    }
+
+    public void OpenComments()
+    {
+        if (!IsOpen || CommentsOpen) return;
+        CommentsOpen = true;
+        Changed?.Invoke();
+    }
+
+    public void CloseComments()
+    {
+        if (!CommentsOpen) return;
+        CommentsOpen = false;
         Changed?.Invoke();
     }
 
@@ -40,6 +56,7 @@ public sealed class ViewerState
     {
         if (!IsOpen) return;
         IsOpen = false;
+        CommentsOpen = false;
         Changed?.Invoke();
     }
 
@@ -51,6 +68,7 @@ public sealed class ViewerState
         var next = Math.Clamp(index, 0, Photos.Count - 1);
         if (next == Index) return;
         Index = next;
+        CommentsOpen = false;
         Changed?.Invoke();
     }
 

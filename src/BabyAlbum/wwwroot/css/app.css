@@ -835,6 +835,7 @@ html.dark .upload-date::-webkit-calendar-picker-indicator { filter: invert(1) br
 .avatar-mark { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #6b463c; }
 .avatar-mark .icon { width: 20px; height: 20px; }
 .sheet-scrim { position: fixed; inset: 0; z-index: 45; background: rgba(20, 12, 8, 0.45); }
+.viewer .sheet-scrim { z-index: 55; }
 .comment-sheet, .edit-sheet {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 46;
   background: var(--bg); color: var(--ink);
@@ -843,6 +844,7 @@ html.dark .upload-date::-webkit-calendar-picker-indicator { filter: invert(1) br
   display: flex; flex-direction: column;
   box-shadow: var(--shadow);
 }
+.viewer .comment-sheet { z-index: 56; }
 .sheet-grab { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 0.85rem 0.6rem 0.35rem; flex-shrink: 0; }
 .sheet-grab strong { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; }
 .sheet-grab .icon-btn { margin-left: auto; }

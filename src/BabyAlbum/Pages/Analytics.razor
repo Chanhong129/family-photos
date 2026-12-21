@@ -1,4 +1,5 @@
 @page "/analytics"
+@implements IDisposable
 @inject PhotoApi Api
 @inject ViewerState Viewer
 @inject NavigationManager Nav
@@ -131,6 +132,7 @@
     private int? _hover;
     private ElementReference _chart;
     private bool _scrubbing;
+    private bool _viewerWasOpen;
 
     private IEnumerable<AnalyticsActivityDto> FilteredActivity =>
         (_data?.Activity ?? []).Where(item => _kind == "all" || item.Kind == _kind);
@@ -145,12 +147,31 @@
 
     protected override async Task OnInitializedAsync()
     {
+        Viewer.Changed += OnViewer;
         try { _seen = await JS.InvokeAsync<string>("babyAlbum.analyticsSeen"); }
         catch (JSException) { }
         await Load(_range);
         try { await JS.InvokeVoidAsync("babyAlbum.markAnalyticsSeen"); }
         catch (JSException) { }
     }
+
+    private void OnViewer()
+    {
+        if (Viewer.IsOpen)
+        {
+            _viewerWasOpen = true;
+            return;
+        }
+        if (!_viewerWasOpen) return;
+        _viewerWasOpen = false;
+        _ = InvokeAsync(async () =>
+        {
+            await Load(_range);
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose() => Viewer.Changed -= OnViewer;
 
     private async Task Load(string range)
     {
@@ -214,7 +235,7 @@
     private async Task OpenActivity(AnalyticsActivityDto item)
     {
         if (item.Target == "moment") Nav.NavigateTo("/moments");
-        else await OpenPhoto(item.TargetId);
+        else await OpenPhoto(item.TargetId, item.Kind == "comment");
     }
 
     private async Task OpenContent(AnalyticsContentDto item)
@@ -223,12 +244,12 @@
         else await OpenPhoto(item.Id);
     }
 
-    private async Task OpenPhoto(string id)
+    private async Task OpenPhoto(string id, bool comments = false)
     {
         try
         {
             var photo = await Api.GetPhotoAsync(id);
-            Viewer.Open([photo], 0);
+            Viewer.Open([photo], 0, comments);
         }
         catch (Exception ex) { _error = ex.Message; }
     }
