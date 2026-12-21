@@ -50,7 +50,8 @@
     </div>
     @if (_tip is not null)
     {
-        <div class="chart-tip" style="@_tip.Style">
+        <div class="chart-tip" style="@_tip.Style" role="button" tabindex="0" aria-label="툴팁 가리기"
+             @onpointerdown="HideTip" @onpointerdown:stopPropagation="true" @onclick:stopPropagation="true">
             <strong class="tip-date">@_tip.Date</strong>
             @foreach (var row in _tip.Rows)
             {
@@ -67,9 +68,11 @@
     [Parameter] public string Metric { get; set; } = "height";
     [Parameter] public ChartFocus? Focus { get; set; }
     [Parameter] public EventCallback<ChartFocus> FocusChanged { get; set; }
+    [Parameter] public EventCallback FocusCleared { get; set; }
 
     private ElementReference _svg;
     private long _pid = -1;
+    private bool _dismissed;
     private Tip? _tip;
     private double _left;
     private double _width = 1;
@@ -170,6 +173,7 @@
     private async Task Down(PointerEventArgs e)
     {
         _pid = e.PointerId;
+        _dismissed = false;
         try
         {
             var box = await JS.InvokeAsync<Box>("babyAlbum.box", _svg);
@@ -178,22 +182,30 @@
             await JS.InvokeVoidAsync("babyAlbum.capture", _svg, _pid);
         }
         catch (JSException) { }
-        await Pick(e.ClientX);
+        await Pick(e.ClientX, tap: true);
     }
 
     private async Task Move(PointerEventArgs e)
     {
-        if (e.PointerId != _pid) return;
-        await Pick(e.ClientX);
+        if (e.PointerId != _pid || _dismissed) return;
+        await Pick(e.ClientX, tap: false);
     }
 
     private void Up(PointerEventArgs e)
     {
         if (e.PointerId != _pid) return;
         _pid = -1;
+        _dismissed = false;
     }
 
-    private async Task Pick(double clientX)
+    private async Task HideTip()
+    {
+        if (_tip is null && Focus is null) return;
+        _dismissed = true;
+        await FocusCleared.InvokeAsync();
+    }
+
+    private async Task Pick(double clientX, bool tap)
     {
         if (Table is null || Series is null || _width <= 0) return;
         var vx = Math.Clamp((clientX - _left) / _width * 320, 36, 308);
@@ -206,7 +218,16 @@
             xs.Add(dot.X);
         }
         var focus = GrowthPick.At(vx, xs, plotted.Select(item => item.MeasuredOn).ToList(), plotted.Select(item => Months(ParseDay(item.MeasuredOn))).ToList());
-        if (Focus is { } current && GrowthPick.Same(current, focus)) return;
+        if (Focus is { } current)
+        {
+            if (tap && GrowthPick.SameTap(current, focus))
+            {
+                _dismissed = true;
+                await FocusCleared.InvokeAsync();
+                return;
+            }
+            if (GrowthPick.Same(current, focus)) return;
+        }
         await FocusChanged.InvokeAsync(focus);
     }
 

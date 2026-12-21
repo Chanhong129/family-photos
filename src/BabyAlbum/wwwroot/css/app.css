@@ -994,7 +994,7 @@ html.dark .edit-sheet input[type="date"]::-webkit-calendar-picker-indicator {
   position: absolute; z-index: 2; width: max-content; max-width: calc(100% - 16px);
   background: var(--ink); color: var(--bg); border-radius: 12px; padding: 0.4rem 0.55rem;
   display: grid; row-gap: 0.16rem;
-  font-size: 0.72rem; pointer-events: none;
+  font-size: 0.72rem; pointer-events: auto; cursor: pointer;
   box-shadow: 0 8px 24px rgba(0,0,0,.2);
   font-variant-numeric: tabular-nums;
 }
