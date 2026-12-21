@@ -75,7 +75,9 @@
     private bool _dismissed;
     private Tip? _tip;
     private double _left;
+    private double _top;
     private double _width = 1;
+    private double _height = 1;
 
     protected override void OnParametersSet()
     {
@@ -177,8 +179,7 @@
         try
         {
             var box = await JS.InvokeAsync<Box>("babyAlbum.box", _svg);
-            _left = box.Left;
-            _width = box.Width;
+            Remember(box);
             await JS.InvokeVoidAsync("babyAlbum.capture", _svg, _pid);
         }
         catch (JSException) { }
@@ -198,11 +199,52 @@
         _dismissed = false;
     }
 
-    private async Task HideTip()
+    private async Task HideTip(PointerEventArgs e)
     {
+        if (await SwitchIfOtherDot(e.ClientX, e.ClientY)) return;
         if (_tip is null && Focus is null) return;
         _dismissed = true;
         await FocusCleared.InvokeAsync();
+    }
+
+    private async Task<bool> SwitchIfOtherDot(double clientX, double clientY)
+    {
+        try
+        {
+            Remember(await JS.InvokeAsync<Box>("babyAlbum.box", _svg));
+        }
+        catch (JSException)
+        {
+            return false;
+        }
+        if (_width <= 0 || _height <= 0) return false;
+        var vx = (clientX - _left) / _width * 320;
+        var vy = (clientY - _top) / _height * 210;
+        GrowthEntry? best = null;
+        var gap = double.MaxValue;
+        foreach (var entry in Entries)
+        {
+            if (Point(entry) is not { } dot) continue;
+            var distance = Math.Sqrt((dot.X - vx) * (dot.X - vx) + (dot.Y - vy) * (dot.Y - vy));
+            if (distance < gap)
+            {
+                gap = distance;
+                best = entry;
+            }
+        }
+        if (best is null || gap > GrowthPick.HitRadius) return false;
+        if (Focus is { Recorded: true } current && string.Equals(current.Date, best.MeasuredOn, StringComparison.Ordinal))
+            return false;
+        await FocusChanged.InvokeAsync(new ChartFocus(true, best.MeasuredOn, Months(ParseDay(best.MeasuredOn))));
+        return true;
+    }
+
+    private void Remember(Box box)
+    {
+        _left = box.Left;
+        _top = box.Top;
+        _width = box.Width;
+        _height = box.Height;
     }
 
     private async Task Pick(double clientX, bool tap)

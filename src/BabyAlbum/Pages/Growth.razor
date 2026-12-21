@@ -197,7 +197,11 @@
     }
 
     [JSInvokable]
-    public void DismissTip() => _focus = null;
+    public void DismissTip()
+    {
+        _focus = null;
+        _ = InvokeAsync(StateHasChanged);
+    }
 
     public async ValueTask DisposeAsync()
     {
