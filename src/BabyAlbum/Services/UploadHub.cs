@@ -9,6 +9,7 @@ public sealed class UploadHub : IAsyncDisposable
     private IJSObjectReference? _mod;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private DotNetObjectReference<UploadHub>? _self;
+    private int _notice;
 
     public int Completed { get; private set; }
     public int Total { get; private set; }
@@ -37,6 +38,7 @@ public sealed class UploadHub : IAsyncDisposable
     {
         if (ids.Count == 0) return new UploadRun(0, null);
         await _gate.WaitAsync();
+        _notice++;
         Running = true;
         Total = ids.Count;
         Completed = 0;
@@ -88,8 +90,18 @@ public sealed class UploadHub : IAsyncDisposable
         {
             Running = false;
             Notify();
+            if (Message is not null)
+                _ = DismissNotice(_notice);
             _gate.Release();
         }
+    }
+
+    private async Task DismissNotice(int token)
+    {
+        await Task.Delay(2500);
+        if (token != _notice || Running) return;
+        Message = null;
+        Notify();
     }
 
     [JSInvokable]

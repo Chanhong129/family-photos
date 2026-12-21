@@ -1055,16 +1055,17 @@ html.dark .edit-sheet input[type="date"]::-webkit-calendar-picker-indicator {
   bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 14px);
   width: 56px; height: 56px; border-radius: 50%;
   display: grid; place-items: center; text-decoration: none; color: var(--ink);
-  background: color-mix(in srgb, var(--bg-2) 60%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
-  backdrop-filter: blur(10px);
-  box-shadow: 0 6px 16px rgba(40, 20, 10, 0.08);
+  background: color-mix(in srgb, var(--bg-2) 42%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 6px 16px rgba(40, 20, 10, 0.10);
 }
 html.dark .fab {
   color: #fff8f4;
-  background: color-mix(in srgb, var(--accent) 78%, transparent);
-  border: 1px solid color-mix(in srgb, #fff8f4 55%, var(--accent));
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.45);
+  background: color-mix(in srgb, var(--accent) 52%, transparent);
+  border: 1px solid color-mix(in srgb, #fff8f4 42%, transparent);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
 }
 .record-tabs {
   display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem;
