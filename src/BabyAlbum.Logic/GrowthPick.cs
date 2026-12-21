@@ -11,6 +11,7 @@ public static class GrowthPick
     public const double PlotLeft = 36;
     public const double PlotWidth = 272;
     public const double SpanMonths = 24;
+    public const double AxisToggleSlop = 12;
 
     public static double MonthsAt(double x) =>
         Math.Clamp((x - PlotLeft) / PlotWidth * SpanMonths, 0, SpanMonths);
@@ -49,5 +50,13 @@ public static class GrowthPick
         if (left.Recorded != right.Recorded) return false;
         if (left.Recorded) return string.Equals(left.Date, right.Date, StringComparison.Ordinal);
         return Math.Abs(left.Months - right.Months) < 0.02;
+    }
+
+    /// <summary>같은 기록 점이거나, 손가락이 거의 같은 가로 위치를 다시 누른 경우입니다.</summary>
+    public static bool SameTap(ChartFocus left, ChartFocus right)
+    {
+        if (left.Recorded || right.Recorded)
+            return left.Recorded && right.Recorded && string.Equals(left.Date, right.Date, StringComparison.Ordinal);
+        return Math.Abs(XAt(left.Months) - XAt(right.Months)) <= AxisToggleSlop;
     }
 }

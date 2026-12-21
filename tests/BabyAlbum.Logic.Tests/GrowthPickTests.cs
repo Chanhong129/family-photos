@@ -29,6 +29,22 @@ public class GrowthPickTests
     }
 
     [Fact]
+    public void ASecondTapOnTheSameRecordOrNearbyAxisHidesTheTip()
+    {
+        var record = GrowthPick.At(162, Xs, Dates, Months);
+        Assert.True(GrowthPick.SameTap(record, GrowthPick.At(158, Xs, Dates, Months)));
+        Assert.False(GrowthPick.SameTap(record, GrowthPick.At(80, Xs, Dates, Months)));
+
+        var axis = GrowthPick.At(GrowthPick.XAt(6), Xs, Dates, Months);
+        var nearby = GrowthPick.At(GrowthPick.XAt(6) + 8, Xs, Dates, Months);
+        var farther = GrowthPick.At(GrowthPick.XAt(6) + 20, Xs, Dates, Months);
+        Assert.False(axis.Recorded);
+        Assert.True(GrowthPick.SameTap(axis, nearby));
+        Assert.False(GrowthPick.SameTap(axis, farther));
+        Assert.False(GrowthPick.SameTap(axis, record));
+    }
+
+    [Fact]
     public void AxisAgeInterpolatesTheWhoCurvesAndTheCalendarDate()
     {
         var months = GrowthPick.MonthsAt(GrowthPick.XAt(3));
