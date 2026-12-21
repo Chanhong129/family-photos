@@ -1,7 +1,7 @@
 @page "/analytics"
 @implements IDisposable
 @inject PhotoApi Api
-@inject ViewerState Viewer
+@inject FeedDetailState Detail
 @inject NavigationManager Nav
 @inject AvatarBook Avatars
 @inject IJSRuntime JS
@@ -132,7 +132,7 @@
     private int? _hover;
     private ElementReference _chart;
     private bool _scrubbing;
-    private bool _viewerWasOpen;
+    private bool _detailWasOpen;
 
     private IEnumerable<AnalyticsActivityDto> FilteredActivity =>
         (_data?.Activity ?? []).Where(item => _kind == "all" || item.Kind == _kind);
@@ -147,7 +147,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        Viewer.Changed += OnViewer;
+        Detail.Changed += OnDetail;
         try { _seen = await JS.InvokeAsync<string>("babyAlbum.analyticsSeen"); }
         catch (JSException) { }
         await Load(_range);
@@ -155,15 +155,15 @@
         catch (JSException) { }
     }
 
-    private void OnViewer()
+    private void OnDetail()
     {
-        if (Viewer.IsOpen)
+        if (Detail.IsOpen)
         {
-            _viewerWasOpen = true;
+            _detailWasOpen = true;
             return;
         }
-        if (!_viewerWasOpen) return;
-        _viewerWasOpen = false;
+        if (!_detailWasOpen) return;
+        _detailWasOpen = false;
         _ = InvokeAsync(async () =>
         {
             await Load(_range);
@@ -171,7 +171,7 @@
         });
     }
 
-    public void Dispose() => Viewer.Changed -= OnViewer;
+    public void Dispose() => Detail.Changed -= OnDetail;
 
     private async Task Load(string range)
     {
@@ -249,7 +249,7 @@
         try
         {
             var photo = await Api.GetPhotoAsync(id);
-            Viewer.Open([photo], 0, comments);
+            Detail.Open(photo, comments);
         }
         catch (Exception ex) { _error = ex.Message; }
     }

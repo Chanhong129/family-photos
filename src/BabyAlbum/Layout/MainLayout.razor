@@ -3,6 +3,7 @@
 @inject NavigationManager Nav
 @inject LocalSettings Settings
 @inject ViewerState Viewer
+@inject FeedDetailState Detail
 @inject UploadHub Hub
 @inject PhotoApi Api
 @inject BrowseState Browse
@@ -104,6 +105,7 @@
         <button type="button" class="fab" @onclick="StartUpload" aria-label="사진 추가"><Icon Name="plus" /></button>
     }
 
+    <PhotoFeedDetail />
     <PhotoViewer />
     @if (Toasts.Message is not null)
     {
@@ -150,6 +152,7 @@
         Nav.LocationChanged += OnNav;
         Settings.Changed += OnChanged;
         Viewer.Changed += OnViewer;
+        Detail.Changed += OnDetail;
         Hub.Changed += OnChanged;
         Toasts.Changed += OnChanged;
         Avatars.Changed += OnChanged;
@@ -222,6 +225,17 @@
         OnChanged();
     }
 
+    private void OnDetail()
+    {
+        if (Detail.IsOpen && !Detail.HistoryPushed)
+        {
+            Detail.HistoryPushed = true;
+            _ = JS.InvokeVoidAsync("babyAlbum.pushOverlay");
+        }
+        if (!Detail.IsOpen) Detail.HistoryPushed = false;
+        OnChanged();
+    }
+
     private void OnChanged()
     {
         _ = InvokeAsync(async () =>
@@ -266,6 +280,7 @@
         Nav.LocationChanged -= OnNav;
         Settings.Changed -= OnChanged;
         Viewer.Changed -= OnViewer;
+        Detail.Changed -= OnDetail;
         Hub.Changed -= OnChanged;
         Toasts.Changed -= OnChanged;
         Avatars.Changed -= OnChanged;

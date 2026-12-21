@@ -20,6 +20,7 @@ if (!apiBase.EndsWith('/')) apiBase += "/";
 
 builder.Services.AddSingleton<LocalSettings>();
 builder.Services.AddSingleton<ViewerState>();
+builder.Services.AddSingleton<FeedDetailState>();
 builder.Services.AddSingleton<IExternalSignIn, GoogleSignInPlaceholder>();
 builder.Services.AddTransient<FamilyCodeHandler>();
 builder.Services.AddHttpClient("api", client => client.BaseAddress = new Uri(apiBase))
