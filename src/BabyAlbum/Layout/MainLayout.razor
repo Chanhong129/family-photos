@@ -27,8 +27,12 @@
             }
             else
             {
-                <button type="button" class="icon-btn" @onclick="OpenDrawer" aria-label="메뉴">
+                <button type="button" class="icon-btn menu-btn" @onclick="OpenDrawer" aria-label="메뉴">
                     <Icon Name="menu" />
+                    @if (_unread > 0)
+                    {
+                        <span class="menu-dot" aria-hidden="true"></span>
+                    }
                 </button>
             }
             <div class="top-title">
@@ -52,6 +56,13 @@
             </p>
             <nav>
                 <NavLink href="/" Match="NavLinkMatch.All" @onclick="CloseDrawer"><Icon Name="calendar" /> 메인</NavLink>
+                <NavLink href="/analytics" @onclick="CloseDrawer">
+                    <Icon Name="chart" /> 분석
+                    @if (_unread > 0)
+                    {
+                        <span class="nav-badge">@_unread</span>
+                    }
+                </NavLink>
                 <NavLink href="/settings" @onclick="CloseDrawer"><Icon Name="settings" /> 설정</NavLink>
                 <a href="https://youtube.com/@@hongjinyisol?si=V_BTbJ2xG0LyWOFY" target="_blank" rel="noopener noreferrer" @onclick="CloseDrawer"><Icon Name="play" /> 이솔튜브</a>
             </nav>
@@ -129,6 +140,8 @@
     private bool _fabBound;
     private DotNetObjectReference<MainLayout>? _self;
     private bool _popBound;
+    private int _unread;
+    private string _analyticsSeen = "";
 
     protected override void OnInitialized()
     {
@@ -159,7 +172,33 @@
             }
             catch (ApiException) { }
             await Avatars.LoadAsync();
+            await RefreshUnread();
         }
+    }
+
+    private async Task RefreshUnread()
+    {
+        if (!Settings.Unlocked) return;
+        try
+        {
+            _analyticsSeen = await JS.InvokeAsync<string>("babyAlbum.analyticsSeen");
+            if (PathOnly == "/analytics")
+            {
+                await MarkAnalyticsSeen();
+                return;
+            }
+            var unread = await Api.GetAnalyticsUnreadAsync(_analyticsSeen);
+            _unread = unread.Count;
+            StateHasChanged();
+        }
+        catch (Exception ex) when (ex is ApiException or JSException) { }
+    }
+
+    private async Task MarkAnalyticsSeen()
+    {
+        try { _analyticsSeen = await JS.InvokeAsync<string>("babyAlbum.markAnalyticsSeen"); }
+        catch (JSException) { _analyticsSeen = DateTimeOffset.UtcNow.ToString("O"); }
+        _unread = 0;
     }
 
     private void OnNav(object? sender, LocationChangedEventArgs e)
@@ -167,6 +206,8 @@
         var next = PathOnly;
         if (next == "/feed") Browse.FeedFrom = FeedOrigin.Remember(Browse.FeedFrom, _path);
         _path = next;
+        if (next == "/analytics") _ = MarkAnalyticsSeen();
+        else _ = RefreshUnread();
         OnChanged();
     }
 

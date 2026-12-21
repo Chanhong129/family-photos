@@ -64,6 +64,36 @@ public sealed class PhotoApi
         return await ReadAsync<CalendarMonthDto>(response);
     }
 
+    public async Task<PhotoDto> GetPhotoAsync(string id)
+    {
+        var response = await _http.GetAsync($"api/photos/{id}?liker={Uri.EscapeDataString(_settings.UploaderName)}");
+        return await ReadAsync<PhotoDto>(response);
+    }
+
+    public async Task RecordViewAsync(string id)
+    {
+        try
+        {
+            await _http.PostAsync($"api/photos/{id}/view", null);
+        }
+        catch (HttpRequestException) { }
+    }
+
+    public async Task<AnalyticsUnreadDto> GetAnalyticsUnreadAsync(string? since)
+    {
+        var query = string.IsNullOrWhiteSpace(since) ? "" : $"?since={Uri.EscapeDataString(since)}";
+        var response = await _http.GetAsync($"api/analytics/unread{query}");
+        return await ReadAsync<AnalyticsUnreadDto>(response);
+    }
+
+    public async Task<AnalyticsDto> GetAnalyticsAsync(string range, string? since)
+    {
+        var query = $"?range={Uri.EscapeDataString(range)}";
+        if (!string.IsNullOrWhiteSpace(since)) query += $"&since={Uri.EscapeDataString(since)}";
+        var response = await _http.GetAsync($"api/analytics{query}");
+        return await ReadAsync<AnalyticsDto>(response);
+    }
+
     public async Task<LikeResult> ToggleLikeAsync(string id)
     {
         var response = await _http.PostAsJsonAsync($"api/photos/{id}/likes", new { likerName = _settings.UploaderName });

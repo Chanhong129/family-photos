@@ -29,6 +29,12 @@ window.babyAlbum = {
   saveCode(code) { localStorage.setItem("ba-code", code || ""); },
   forgetCode() { localStorage.removeItem("ba-code"); },
   setIntroSeen() { localStorage.setItem("ba-intro", "1"); },
+  analyticsSeen() { return localStorage.getItem("ba-analytics-seen") || ""; },
+  markAnalyticsSeen() {
+    const now = new Date().toISOString();
+    localStorage.setItem("ba-analytics-seen", now);
+    return now;
+  },
   bindOutside(selector, dotnet) {
     this.unbindOutside();
     this._outside = (event) => {
