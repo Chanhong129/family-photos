@@ -178,14 +178,20 @@ window.babyAlbum = {
   revealChart() {
     const el = document.querySelector(".chart-wrap");
     if (!el) return;
+    const tip = document.querySelector(".chart-tip");
     const bar = document.querySelector(".topbar");
     const nav = document.querySelector(".bottomnav");
     const headerBottom = bar ? bar.getBoundingClientRect().bottom : 0;
     const navTop = nav ? nav.getBoundingClientRect().top : window.innerHeight;
+    const pad = 8;
+    const topLimit = headerBottom + pad;
+    const bottomLimit = navTop - pad;
     const rect = el.getBoundingClientRect();
-    const visible = Math.min(rect.bottom, navTop) - Math.max(rect.top, headerBottom);
-    if (visible >= Math.min(rect.height * 0.72, 168)) return;
-    const top = rect.top + window.scrollY - headerBottom - 8;
+    const tipRect = tip ? tip.getBoundingClientRect() : rect;
+    const needTop = Math.min(rect.top, tipRect.top);
+    const needBottom = Math.max(rect.bottom, tipRect.bottom);
+    if (needTop >= topLimit && needBottom <= bottomLimit) return;
+    const top = rect.top + window.scrollY - topLimit;
     window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
   },
   scrollToY(y) {
