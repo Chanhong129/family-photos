@@ -547,6 +547,35 @@ section.picking { padding-bottom: 4.2rem; }
 .day-shot span { color: var(--muted); }
 .day-shot strong { color: var(--ink); margin-right: 0.35rem; }
 
+.feed-detail {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  background: var(--bg);
+  color: var(--ink);
+  overflow: auto;
+}
+.feed-detail-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  min-height: 52px;
+  padding: env(safe-area-inset-top) 0.4rem 0;
+  background: var(--bg);
+}
+.feed-detail-bar strong { text-align: center; font-size: 1rem; }
+.feed-detail-body { padding: 0.4rem 0 1.2rem; }
+.feed-detail .feed-card { border-radius: 0; }
+.feed-detail .card-top, .feed-detail .actions, .feed-detail .memo, .feed-detail .comment-inline { padding-inline: 16px; }
+.feed-detail-time { margin: 0; padding: 0 16px 0.35rem; font-size: 0.82rem; }
+.comment-inline { display: grid; gap: 0.7rem; padding-bottom: 1rem; }
+.comment-inline-head { padding-top: 0.2rem; }
+.comment-inline .comment-form { padding-bottom: 0.4rem; }
+.feed-detail .sheet-scrim { z-index: 49; }
+.feed-detail .edit-sheet, .feed-detail .confirm-dialog { z-index: 49; }
 .viewer {
   position: fixed;
   inset: 0;

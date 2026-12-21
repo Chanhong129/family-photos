@@ -1,0 +1,156 @@
+@inject FeedDetailState Detail
+@inject ViewerState Viewer
+@inject PhotoApi Api
+@inject LocalSettings Settings
+@inject AvatarBook Avatars
+@inject IJSRuntime JS
+@implements IDisposable
+
+@if (Detail.Photo is { } photo && !Viewer.IsOpen)
+{
+    var mark = Avatars.Resolve(photo.UploaderName);
+    <div class="feed-detail" @onkeydown="OnKey" tabindex="-1" @ref="_root">
+        <header class="feed-detail-bar">
+            <button type="button" class="icon-btn" @onclick="RequestClose" aria-label="뒤로"><Icon Name="back" /></button>
+            <strong>@Formatting.DayHeading(photo.TakenDate)</strong>
+            <span></span>
+        </header>
+        <section class="feed feed-detail-body">
+            <article class="card feed-card">
+                <header class="card-top">
+                    <UploaderMark Icon="@mark.Icon" Color="@mark.Color" />
+                    <strong class="who">@photo.UploaderName</strong>
+                    <span class="when">
+                        <span>@Formatting.ShortDay(photo.TakenDate)</span>
+                        @if (Settings.CanEdit(photo.MemberId, photo.UploaderName))
+                        {
+                            <button type="button" class="icon-btn tiny" @onclick="() => _editing = photo" aria-label="고치기"><Icon Name="pencil" /></button>
+                        }
+                    </span>
+                </header>
+                <PhotoCarousel Photos="_photos" Index="0" OnDoubleTap="BurstLike" OnTap="OpenViewer" Heart="_heart" />
+                <PhotoActions Photo="photo" OnChanged="Detail.Notify" OnComment="Detail.OpenComments" />
+                <p class="muted feed-detail-time">@photo.UploaderName · @Formatting.Time(photo.UploadedAt)</p>
+                @if (!string.IsNullOrWhiteSpace(photo.Memo))
+                {
+                    <p class="memo">@photo.Memo</p>
+                }
+                <CommentPanel PhotoId="@photo.Id" Open="true" Inline="true" CountChanged="OnCommentCount" />
+            </article>
+        </section>
+        <PhotoEditSheet Photo="_editing" Group="_photos" OnClose="CloseEdit" OnSaved="AfterEdit" OnDeleted="AfterDelete" />
+    </div>
+}
+
+@code {
+    private ElementReference _root;
+    private readonly List<PhotoDto> _photos = [];
+    private PhotoDto? _editing;
+    private bool _heart;
+    private bool _focused;
+    private string? _seenId;
+    private int _burst;
+
+    protected override void OnInitialized()
+    {
+        Detail.Changed += OnChanged;
+        Viewer.Changed += OnViewer;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Detail.IsOpen && !Viewer.IsOpen && !_focused)
+        {
+            _focused = true;
+            try { await _root.FocusAsync(); } catch (Exception) { }
+            if (Detail.CommentsOpen)
+            {
+                try { await JS.InvokeVoidAsync("babyAlbum.scrollComments"); } catch (JSException) { }
+            }
+        }
+        if (!Detail.IsOpen || Viewer.IsOpen) _focused = false;
+    }
+
+    private void OnChanged()
+    {
+        var id = Detail.Photo?.Id;
+        if (id != _seenId)
+        {
+            _seenId = id;
+            _photos.Clear();
+            if (Detail.Photo is { } photo) _photos.Add(photo);
+            _editing = null;
+            _heart = false;
+            if (!string.IsNullOrEmpty(id)) _ = Api.RecordViewAsync(id);
+        }
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void OnCommentCount(int count)
+    {
+        if (Detail.Photo is not { } photo) return;
+        photo.CommentCount = count;
+        Detail.Notify();
+    }
+
+    private async Task RequestClose()
+    {
+        var popped = false;
+        try { popped = await JS.InvokeAsync<bool>("babyAlbum.requestClose"); }
+        catch (JSException) { }
+        if (!popped) Detail.Close();
+    }
+
+    private void OpenViewer()
+    {
+        if (Detail.Photo is { } photo) Viewer.Open([photo], 0);
+    }
+
+    private async Task BurstLike()
+    {
+        if (Detail.Photo is not { } photo) return;
+        var token = ++_burst;
+        _heart = true;
+        if (!photo.LikedByMe)
+        {
+            try
+            {
+                var result = await Api.ToggleLikeAsync(photo.Id);
+                photo.LikedByMe = result.Liked;
+                photo.LikeCount = result.LikeCount;
+                Detail.Notify();
+            }
+            catch (ApiException) { }
+        }
+        StateHasChanged();
+        await Task.Delay(800);
+        if (token == _burst) _heart = false;
+    }
+
+    private void CloseEdit() => _editing = null;
+
+    private void AfterEdit()
+    {
+        _editing = null;
+        Detail.Notify();
+    }
+
+    private void AfterDelete()
+    {
+        _editing = null;
+        Detail.Close();
+    }
+
+    private void OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") _ = RequestClose();
+    }
+
+    private void OnViewer() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Detail.Changed -= OnChanged;
+        Viewer.Changed -= OnViewer;
+    }
+}

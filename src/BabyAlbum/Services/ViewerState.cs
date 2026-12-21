@@ -20,9 +20,16 @@ public sealed class ViewerState
     public static void OnBrowserBack()
     {
         var state = Active;
-        if (state is null || !state.IsOpen) return;
-        state.HistoryPushed = false;
-        state.Close();
+        if (state is { IsOpen: true })
+        {
+            state.HistoryPushed = false;
+            state.Close();
+            return;
+        }
+        var detail = FeedDetailState.Active;
+        if (detail is null || !detail.IsOpen) return;
+        detail.HistoryPushed = false;
+        detail.Close();
     }
 
     public PhotoDto? Current =>

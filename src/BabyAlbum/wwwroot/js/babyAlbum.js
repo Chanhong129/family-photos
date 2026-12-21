@@ -99,6 +99,9 @@ window.babyAlbum = {
   boxWidth(el) {
     return el ? el.getBoundingClientRect().width : 0;
   },
+  scrollComments() {
+    document.querySelector(".feed-detail .comment-inline")?.scrollIntoView({ block: "nearest" });
+  },
   box(el) {
     if (!el) return { left: 0, top: 0, width: 1, height: 1 };
     const r = el.getBoundingClientRect();
@@ -108,9 +111,8 @@ window.babyAlbum = {
     try { if (el) el.setPointerCapture(id); } catch { /* already released */ }
   },
   pushOverlay() {
-    if (window.__babyOverlay) return;
-    window.__babyOverlay = 1;
-    history.pushState({ babyOverlay: 1 }, "");
+    window.__babyOverlay = (window.__babyOverlay || 0) + 1;
+    history.pushState({ babyOverlay: window.__babyOverlay }, "");
   },
   requestClose() {
     if (window.__babyOverlay && !window.__babyClosing) {
@@ -126,7 +128,7 @@ window.babyAlbum = {
     if (window.__babyPop) return;
     window.__babyPop = () => {
       if (!window.__babyOverlay) return;
-      window.__babyOverlay = 0;
+      window.__babyOverlay -= 1;
       window.__babyClosing = 0;
       DotNet.invokeMethodAsync("BabyAlbum", "OnBrowserBack").catch((err) => console.error(err));
     };

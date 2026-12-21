@@ -35,6 +35,7 @@
     [Parameter] public int Index { get; set; }
     [Parameter] public EventCallback<int> IndexChanged { get; set; }
     [Parameter] public EventCallback OnDoubleTap { get; set; }
+    [Parameter] public EventCallback OnTap { get; set; }
     [Parameter] public bool Heart { get; set; }
     [Parameter] public string Variant { get; set; } = "display";
     [Parameter] public string? Class { get; set; }
@@ -47,6 +48,7 @@
     private bool _anim;
     private bool _locked;
     private DateTime _lastTap;
+    private int _tap;
     private double _width = 1;
     private bool _pinchReady;
     private IJSObjectReference? _zoom;
@@ -162,13 +164,24 @@
             if ((now - _lastTap).TotalMilliseconds < 320)
             {
                 _lastTap = DateTime.MinValue;
+                _tap++;
                 await OnDoubleTap.InvokeAsync();
             }
             else
             {
                 _lastTap = now;
+                var tap = ++_tap;
+                _ = SingleTap(tap);
             }
         }
+    }
+
+    private async Task SingleTap(int tap)
+    {
+        if (!OnTap.HasDelegate) return;
+        await Task.Delay(320);
+        if (tap != _tap) return;
+        await OnTap.InvokeAsync();
     }
 
     private static string Alt(PhotoDto photo) => string.IsNullOrWhiteSpace(photo.Memo) ? "" : photo.Memo!;
