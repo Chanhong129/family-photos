@@ -31,7 +31,7 @@
             @Metric("좋아요", _data.Summary.Likes, _data.Summary.Delta?.Likes)
             @Metric("댓글", _data.Summary.Comments, _data.Summary.Delta?.Comments)
             @Metric("올린 사진", _data.Summary.Uploads, _data.Summary.Delta?.Uploads)
-            @Metric("활동한 가족", _data.Summary.ActiveMembers, _data.Summary.Delta?.ActiveMembers)
+            @Metric("활동한 가족", _data.Summary.ActiveMembers, _data.Summary.Delta?.ActiveMembers, wide: true)
         </div>
         <div class="chips">
             @foreach (var metric in SeriesMetrics)
@@ -160,14 +160,27 @@
         catch (Exception ex) { _error = ex.Message; }
     }
 
-    private RenderFragment Metric(string label, int value, int? delta) => __builder =>
+    private RenderFragment Metric(string label, int value, int? delta, bool wide = false) => __builder =>
     {
-        <article class="metric-card">
+        <article class="metric-card @(wide ? "wide" : null)">
             <span>@label</span>
-            <strong>@value</strong>
-            @if (delta is int change)
+            @if (wide)
             {
-                <em class="@(change > 0 ? "up" : change < 0 ? "down" : null)">@AnalyticsText.Delta(value, value - change)</em>
+                <span class="metric-values">
+                    <strong>@value</strong>
+                    @if (delta is int wideChange)
+                    {
+                        <em class="@(wideChange > 0 ? "up" : wideChange < 0 ? "down" : null)">@AnalyticsText.Delta(value, value - wideChange)</em>
+                    }
+                </span>
+            }
+            else
+            {
+                <strong>@value</strong>
+                @if (delta is int change)
+                {
+                    <em class="@(change > 0 ? "up" : change < 0 ? "down" : null)">@AnalyticsText.Delta(value, value - change)</em>
+                }
             }
         </article>;
     };

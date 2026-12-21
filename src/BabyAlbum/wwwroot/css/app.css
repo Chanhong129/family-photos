@@ -246,6 +246,16 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
 }
 .analytics { display: grid; gap: 0.75rem; }
 .analytics-ranges, .analytics .chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.segment.analytics-tabs {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+.segment.analytics-tabs button {
+  min-height: 40px;
+  padding: 0.35rem 0.15rem;
+  border-radius: 12px;
+  font-size: 0.88rem;
+}
 .metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
 .metric-card {
   background: var(--bg-2); border-radius: 14px; padding: 0.7rem 0.75rem; display: grid; gap: 0.15rem;
@@ -254,6 +264,18 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
 .metric-card strong { font-size: 1.25rem; }
 .metric-card em.up { color: var(--ok); }
 .metric-card em.down { color: var(--danger); }
+.metric-card.wide {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.metric-card.wide .metric-values {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+}
 .analytics-chart { position: relative; background: var(--bg-2); border-radius: 16px; padding: 0.4rem; touch-action: none; }
 .analytics-chart svg { width: 100%; height: auto; display: block; }
 .analytics-chart polyline { fill: none; stroke: var(--accent); stroke-width: 2.4; }
