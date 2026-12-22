@@ -105,6 +105,14 @@
         <button type="button" class="fab" @onclick="StartUpload" aria-label="사진 추가"><Icon Name="plus" /></button>
     }
 
+    @if (_updateReady)
+    {
+        <div class="update-banner @(ShowTabs ? "with-tabs" : "")" role="status">
+            <span>새 버전이 있어요</span>
+            <button type="button" class="btn small" @onclick="ApplyUpdate">지금 업데이트</button>
+            <button type="button" class="icon-btn" @onclick="DismissUpdate" aria-label="닫기"><Icon Name="close" /></button>
+        </div>
+    }
     <PhotoFeedDetail />
     <PhotoViewer />
     @if (Toasts.Message is not null)
@@ -144,6 +152,7 @@
     private bool _popBound;
     private int _unread;
     private string _analyticsSeen = "";
+    private bool _updateReady;
 
     protected override void OnInitialized()
     {
@@ -165,6 +174,7 @@
         _popBound = true;
         _self = DotNetObjectReference.Create(this);
         await JS.InvokeVoidAsync("babyAlbum.bindPop");
+        try { await JS.InvokeVoidAsync("babyAlbum.watchUpdates", _self); } catch (JSException) { }
         await BindFab();
         if (Settings.Unlocked)
         {
@@ -274,6 +284,21 @@
     private async Task Back() => await JS.InvokeVoidAsync("babyAlbum.back");
 
     private void LeaveFeed() => Nav.NavigateTo(FeedOrigin.BackTarget(Browse.FeedFrom));
+
+    [JSInvokable]
+    public void OnUpdateReady()
+    {
+        _updateReady = true;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ApplyUpdate()
+    {
+        try { await JS.InvokeVoidAsync("babyAlbum.applyUpdate"); }
+        catch (JSException) { }
+    }
+
+    private void DismissUpdate() => _updateReady = false;
 
     public void Dispose()
     {

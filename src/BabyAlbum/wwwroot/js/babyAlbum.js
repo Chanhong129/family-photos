@@ -29,6 +29,77 @@ window.babyAlbum = {
   saveCode(code) { localStorage.setItem("ba-code", code || ""); },
   forgetCode() { localStorage.removeItem("ba-code"); },
   setIntroSeen() { localStorage.setItem("ba-intro", "1"); },
+  async watchUpdates(dotnet) {
+    if (!("serviceWorker" in navigator) || this._updateWatch) return;
+    this._updateWatch = true;
+    this._updateHost = dotnet;
+    const reg = await navigator.serviceWorker.register("service-worker.js");
+    const notify = () => {
+      if (!reg.waiting || !navigator.serviceWorker.controller || this._updateNotified) return;
+      this._updateNotified = true;
+      dotnet.invokeMethodAsync("OnUpdateReady").catch(() => {});
+    };
+    reg.addEventListener("updatefound", () => {
+      const worker = reg.installing;
+      if (!worker) return;
+      worker.addEventListener("statechange", () => {
+        if (worker.state === "installed") notify();
+      });
+    });
+    notify();
+    let last = 0;
+    const check = () => {
+      const now = Date.now();
+      if (now - last < 30000) return;
+      last = now;
+      reg.update().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") check();
+    });
+    window.addEventListener("online", check);
+    check();
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (reloaded || sessionStorage.getItem("ba-updating") !== "1") return;
+      reloaded = true;
+      sessionStorage.removeItem("ba-updating");
+      window.location.reload();
+    });
+  },
+  applyUpdate() {
+    sessionStorage.setItem("ba-updating", "1");
+    navigator.serviceWorker.getRegistration().then((reg) => {
+      if (reg && reg.waiting) reg.waiting.postMessage({ type: "SKIP_WAITING" });
+    }).catch(() => {});
+  },
+  installOffer() {
+    const ua = navigator.userAgent || "";
+    const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+    if (standalone || window.__appInstalled) return { mode: "hidden", intent: "" };
+    const android = /Android/i.test(ua);
+    const ios = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const kakao = /KAKAOTALK/i.test(ua);
+    if (android && kakao) {
+      const here = location.host + location.pathname + location.search;
+      return { mode: "kakao", intent: "intent://" + here + "#Intent;scheme=https;package=com.android.chrome;end" };
+    }
+    if (window.__installPrompt) return { mode: "prompt", intent: "" };
+    if (ios) {
+      const inApp = kakao || /Instagram|FBAN|FBAV|Line\/|NAVER|DaumApps/i.test(ua);
+      return { mode: inApp ? "ios-inapp" : "ios", intent: "" };
+    }
+    if (android) return { mode: "android", intent: "" };
+    return { mode: "hidden", intent: "" };
+  },
+  async promptInstall() {
+    const event = window.__installPrompt;
+    if (!event) return false;
+    event.prompt();
+    const choice = await event.userChoice;
+    window.__installPrompt = null;
+    return choice && choice.outcome === "accepted";
+  },
   analyticsSeen() { return localStorage.getItem("ba-analytics-seen") || ""; },
   markAnalyticsSeen() {
     const now = new Date().toISOString();
