@@ -54,6 +54,33 @@
             <span class="badge">준비 중</span>
         }
     </button>
+    @if (_installMode is not null and not "hidden")
+    {
+        <article class="install-card">
+            <strong>앱으로 설치하기</strong>
+            @if (_installMode == "prompt")
+            {
+                <button type="button" class="btn primary" @onclick="Install">앱 설치하기</button>
+            }
+            else if (_installMode == "kakao")
+            {
+                <p>카톡 안에서는 설치가 안 돼요. 크롬으로 열어서 설치해 주세요.</p>
+                <a class="btn" href="@_installIntent">크롬으로 열기</a>
+            }
+            else if (_installMode == "android")
+            {
+                <p>오른쪽 위 메뉴(⋮) → 홈 화면에 추가 또는 앱 설치</p>
+            }
+            else if (_installMode == "ios-inapp")
+            {
+                <p>오른쪽 아래 나침반으로 Safari에서 열기 → 공유(□↑) → 홈 화면에 추가</p>
+            }
+            else if (_installMode == "ios")
+            {
+                <p>아래 공유 버튼(□↑) → 홈 화면에 추가</p>
+            }
+        </article>
+    }
 </section>
 
 @code {
@@ -65,6 +92,37 @@
     private string? _error;
     private string? _note;
     private readonly List<string> _names = [];
+    private string? _installMode;
+    private string _installIntent = "";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _installMode is not null) return;
+        try
+        {
+            var offer = await JS.InvokeAsync<InstallOffer>("babyAlbum.installOffer");
+            _installMode = offer.Mode;
+            _installIntent = offer.Intent;
+            StateHasChanged();
+        }
+        catch (JSException) { _installMode = "hidden"; }
+    }
+
+    private async Task Install()
+    {
+        try
+        {
+            var accepted = await JS.InvokeAsync<bool>("babyAlbum.promptInstall");
+            if (accepted) _installMode = "hidden";
+        }
+        catch (JSException) { }
+    }
+
+    private sealed class InstallOffer
+    {
+        public string Mode { get; set; } = "hidden";
+        public string Intent { get; set; } = "";
+    }
 
     private async Task Preview()
     {

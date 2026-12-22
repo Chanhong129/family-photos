@@ -747,6 +747,38 @@ html.dark .upload-date::-webkit-calendar-picker-indicator { filter: invert(1) br
 .login-copy { color: var(--muted); margin-bottom: 0.6rem; }
 .or { text-align: center; color: var(--muted); font-size: 0.85rem; }
 .btn.google { background: var(--bg-2); }
+.install-card {
+  margin-top: 0.4rem;
+  padding: 0.9rem;
+  border-radius: 16px;
+  background: var(--bg-2);
+  display: grid;
+  gap: 0.45rem;
+}
+.install-card p { margin: 0; color: var(--muted); line-height: 1.45; }
+.update-banner {
+  position: fixed;
+  z-index: 28;
+  top: calc(58px + env(safe-area-inset-top));
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 16px;
+  background: #fff4ea;
+  color: #3d2a22;
+  border: 1px solid #f0d2c6;
+  box-shadow: var(--shadow);
+}
+.update-banner span { font-weight: 700; }
+.update-banner .btn { width: auto; margin-left: auto; white-space: nowrap; }
+html.dark .update-banner {
+  background: #2c231e;
+  color: #f6efe6;
+  border-color: #5c463c;
+}
 
 @keyframes ken { from { transform: scale(1.08); } to { transform: scale(1); } }
 @keyframes float { 50% { transform: translateY(-16px); } }

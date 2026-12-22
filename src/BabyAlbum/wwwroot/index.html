@@ -43,6 +43,17 @@
         <a href="." class="reload">새로고침</a>
         <span class="dismiss" role="button">닫기</span>
     </div>
+    <script>
+        if (typeof window.__installPrompt === "undefined") window.__installPrompt = null;
+        window.addEventListener('beforeinstallprompt', function (event) {
+            event.preventDefault();
+            window.__installPrompt = event;
+        });
+        window.addEventListener('appinstalled', function () {
+            window.__installPrompt = null;
+            window.__appInstalled = true;
+        });
+    </script>
     <script src="js/babyAlbum.js"></script>
     <script src="_framework/blazor.webassembly.js"></script>
     <script>navigator.serviceWorker.register('service-worker.js');</script>
