@@ -31,7 +31,9 @@ public class GrowthRankTests
     [Fact]
     public void AgeMonthsUsesTheBirthDate()
     {
-        var months = GrowthRank.AgeMonths(new DateOnly(2026, 8, 14), new DateOnly(2026, 12, 13));
+        var birth = new DateOnly(2026, 8, 14);
+        Assert.Equal(0, GrowthRank.AgeMonths(birth, birth));
+        var months = GrowthRank.AgeMonths(birth, new DateOnly(2026, 12, 13));
         Assert.InRange(months, 3.9, 4.1);
     }
 }

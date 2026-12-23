@@ -1,3 +1,5 @@
+using BabyAlbum.Logic;
+
 namespace BabyAlbum;
 
 public static class Formatting
@@ -25,11 +27,20 @@ public static class Formatting
         return $"{date.Year}년 {date.Month}월 {date.Day}일 ({Dow(date)})";
     }
 
+    public static string DayHeading(string iso, DateOnly birth) =>
+        WithLifeDay(DayHeading(iso), iso, birth);
+
     public static string ShortDay(string iso)
     {
         if (!DateOnly.TryParse(iso, out var date)) return iso;
         return $"{date.Month}월 {date.Day}일";
     }
+
+    public static string ShortDay(string iso, DateOnly birth) =>
+        WithLifeDay(ShortDay(iso), iso, birth);
+
+    public static string WithLifeDay(string text, string iso, DateOnly birth) =>
+        LifeDays.Label(birth, iso) is { } life ? $"{text} · {life}" : text;
 
     public static string Time(string? iso)
     {

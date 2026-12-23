@@ -183,7 +183,7 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
 }
 .top-title { text-align: center; display: grid; }
 .top-title strong { font-size: 1rem; }
-.top-title span { color: var(--muted); font-size: 0.78rem; }
+.top-title span { color: var(--muted); font-size: 0.78rem; line-height: 1.25; }
 .bottomnav-inner { display: grid; grid-template-columns: repeat(3, 1fr); min-height: var(--nav-h); }
 .bottomnav a {
   display: flex;
@@ -566,7 +566,7 @@ section.picking { padding-bottom: 4.2rem; }
   padding: env(safe-area-inset-top) 0.4rem 0;
   background: var(--bg);
 }
-.feed-detail-bar strong { text-align: center; font-size: 1rem; }
+.feed-detail-bar strong { text-align: center; font-size: 0.92rem; line-height: 1.3; }
 .feed-detail-body { padding: 0.4rem 0 1.2rem; }
 .feed-detail .feed-card { border-radius: 0; }
 .feed-detail .card-top, .feed-detail .actions, .feed-detail .memo, .feed-detail .comment-inline { padding-inline: 16px; }
@@ -597,7 +597,7 @@ section.picking { padding-bottom: 4.2rem; }
   margin: 0 auto;
 }
 .viewer-meta { display: block; padding: 0.7rem 1rem calc(0.9rem + env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0,0,0,.45)); }
-.viewer-date { font-family: "Noto Serif CJK KR", serif; font-size: 1.15rem; }
+.viewer-date { font-family: "Noto Serif CJK KR", serif; font-size: 1.05rem; line-height: 1.35; }
 .viewer-memo { margin: 0.25rem 0; }
 .viewer .muted { color: #d9cdc2; }
 .confirm {
@@ -1226,7 +1226,7 @@ html.dark .fab {
 }
 .growth-edit-form { display: grid; gap: 0.7rem; padding-bottom: 0.4rem; }
 .growth-head { display: flex; align-items: center; gap: 0.4rem; }
-.growth-head strong { margin-right: auto; }
+.growth-head strong { margin-right: auto; font-size: 0.92rem; line-height: 1.35; }
 .age-tag {
   font-size: 0.72rem; color: var(--muted); border-radius: 999px;
   background: color-mix(in srgb, var(--ink) 7%, transparent); padding: 0.08rem 0.45rem;

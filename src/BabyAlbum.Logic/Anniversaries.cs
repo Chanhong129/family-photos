@@ -5,7 +5,7 @@ public static class Anniversaries
     public static string? Label(DateOnly birth, DateOnly day)
     {
         if (day < birth) return null;
-        var days = day.DayNumber - birth.DayNumber;
+        var days = LifeDays.Count(birth, day);
         if (days == 50) return "50일";
         if (days == 100) return "100일";
         if (days == 200) return "200일";

@@ -42,7 +42,7 @@
                     <UploaderMark Icon="@mark.Icon" Color="@mark.Color" />
                     <strong class="who">@photo.UploaderName</strong>
                     <span class="when">
-                        <span>@Formatting.ShortDay(photo.TakenDate)</span>
+                        <span>@Formatting.ShortDay(photo.TakenDate, Settings.BirthDate)</span>
                         @if (Settings.CanEdit(photo.MemberId, photo.UploaderName))
                         {
                             <button type="button" class="icon-btn tiny" @onclick="() => Edit(current, photo)" aria-label="고치기"><Icon Name="pencil" /></button>

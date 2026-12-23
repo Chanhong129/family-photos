@@ -306,7 +306,7 @@ else if (_slide is not null)
         return slides;
     }
 
-    private static Slide PhotoSlide(PhotoDto photo, Dictionary<string, string> momentOf)
+    private Slide PhotoSlide(PhotoDto photo, Dictionary<string, string> momentOf)
     {
         momentOf.TryGetValue(photo.Id, out var moment);
         var title = !string.IsNullOrWhiteSpace(photo.Memo) ? photo.Memo! : moment ?? photo.UploaderName;
@@ -443,8 +443,10 @@ else if (_slide is not null)
 
     private void Close() => Nav.NavigateTo("/");
 
-    private static string Pretty(string iso) =>
-        DateOnly.TryParse(iso, out var day) ? $"{day.Year}년 {day.Month}월 {day.Day}일" : iso;
+    private string Pretty(string iso) =>
+        DateOnly.TryParse(iso, out var day)
+            ? Formatting.WithLifeDay($"{day.Year}년 {day.Month}월 {day.Day}일", iso, Settings.BirthDate)
+            : iso;
 
     public void Dispose()
     {

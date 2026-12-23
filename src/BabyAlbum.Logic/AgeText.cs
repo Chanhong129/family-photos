@@ -5,9 +5,10 @@ public static class AgeText
     public static string Format(DateOnly birth, DateOnly today)
     {
         if (today < birth) return "태어나기 전";
-        if (today == birth) return "태어난 날";
 
-        var days = today.DayNumber - birth.DayNumber;
+        var days = LifeDays.Count(birth, today)!.Value;
+        if (today == birth) return "생후 1일";
+
         var months = (today.Year - birth.Year) * 12 + today.Month - birth.Month;
         if (today.Day < birth.Day) months--;
         if (months <= 0) return $"생후 {days}일";

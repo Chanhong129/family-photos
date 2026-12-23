@@ -4,6 +4,7 @@
 @inject FeedDetailState Detail
 @inject NavigationManager Nav
 @inject AvatarBook Avatars
+@inject LocalSettings Settings
 @inject IJSRuntime JS
 
 <PageTitle>분석</PageTitle>
@@ -53,7 +54,7 @@
             @if (_hover is int tip && tip >= 0 && tip < _data.Series.Count)
             {
                 var point = _data.Series[tip];
-                <p class="chart-tip analytics-tip">@point.Date · @SeriesValue(point)</p>
+                <p class="chart-tip analytics-tip">@Formatting.ShortDay(point.Date, Settings.BirthDate) · @SeriesValue(point)</p>
             }
         </div>
         <div class="analytics-head">
@@ -94,8 +95,8 @@
                 <span class="rank">@(row.index + 1)</span>
                 @Thumb(current.ThumbPhotoId, current.HasThumb, current.Kind)
                 <span class="analytics-copy">
-                    <strong>@(string.IsNullOrWhiteSpace(current.Title) ? current.TakenDate : current.Title)</strong>
-                    <em>@current.TakenDate · 조회 @current.Views · 좋아요 @current.Likes · 댓글 @current.Comments</em>
+                    <strong>@(string.IsNullOrWhiteSpace(current.Title) ? Formatting.ShortDay(current.TakenDate ?? "", Settings.BirthDate) : current.Title)</strong>
+                    <em>@Formatting.ShortDay(current.TakenDate ?? "", Settings.BirthDate) · 조회 @current.Views · 좋아요 @current.Likes · 댓글 @current.Comments</em>
                 </span>
             </button>
         }

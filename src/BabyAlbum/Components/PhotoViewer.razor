@@ -21,7 +21,7 @@
             {
                 <p class="note">큰 사진은 용량 정리로 지워졌어요. @(photo.HasOriginal ? "원본으로 보여 드려요." : "썸네일만 남았어요.")</p>
             }
-            <p class="viewer-date">@Formatting.DayHeading(photo.TakenDate)</p>
+            <p class="viewer-date">@Formatting.DayHeading(photo.TakenDate, Settings.BirthDate)</p>
             <p class="muted">@photo.UploaderName · @Formatting.Time(photo.UploadedAt)</p>
             <PhotoActions Photo="photo" OnDeleted="AfterDelete" OnChanged="Viewer.Notify" OnComment="Viewer.OpenComments" />
         </div>

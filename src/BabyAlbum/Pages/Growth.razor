@@ -29,7 +29,7 @@
                 <div class="growth-card-main" role="button" tabindex="0"
                      @onclick="() => SelectCard(entry)" @onclick:stopPropagation="true">
                     <div class="growth-head">
-                        <strong>@Formatting.DayHeading(entry.MeasuredOn)</strong>
+                        <strong>@Formatting.DayHeading(entry.MeasuredOn, Settings.BirthDate)</strong>
                         @if (!string.IsNullOrWhiteSpace(entry.Memo))
                         {
                             <span class="age-tag">@entry.Memo</span>

@@ -355,10 +355,11 @@
         else if (e.Key == "ArrowRight") Next();
     }
 
-    private static string Aria(DateOnly date, CalendarDayDto? info, bool birth, string? moment)
+    private string Aria(DateOnly date, CalendarDayDto? info, bool birth, string? moment)
     {
         var text = $"{date.Month}월 {date.Day}일";
-        if (birth) text += ", 태어난 날";
+        if (birth) text += ", 태어난 날, 생후 1일";
+        else if (LifeDays.Label(Settings.BirthDate, date) is { } life) text += $", 생후 {life}";
         if (info is not null) text += $", 사진 {info.Count}장";
         if (moment is not null) text += $", {moment}";
         return text;
