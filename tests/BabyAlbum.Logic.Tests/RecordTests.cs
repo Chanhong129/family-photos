@@ -9,10 +9,14 @@ public class RecordTests
     [Fact]
     public void HundredDaysAndFirstBirthday()
     {
-        Assert.Equal("100일", Anniversaries.Label(Birth, Birth.AddDays(100)));
+        Assert.Equal("50일", Anniversaries.Label(Birth, Birth.AddDays(49)));
+        Assert.Equal("100일", Anniversaries.Label(Birth, Birth.AddDays(99)));
+        Assert.Equal("200일", Anniversaries.Label(Birth, Birth.AddDays(199)));
+        Assert.Null(Anniversaries.Label(Birth, Birth.AddDays(100)));
         Assert.Equal("첫 돌", Anniversaries.Label(Birth, Birth.AddYears(1)));
         Assert.Equal("1개월", Anniversaries.Label(Birth, new DateOnly(2026, 9, 14)));
         Assert.Null(Anniversaries.Label(Birth, Birth));
+        Assert.Null(Anniversaries.Label(Birth, Birth.AddDays(-1)));
     }
 
     [Fact]

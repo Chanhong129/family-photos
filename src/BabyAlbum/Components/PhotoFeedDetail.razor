@@ -12,7 +12,7 @@
     <div class="feed-detail" @onkeydown="OnKey" tabindex="-1" @ref="_root">
         <header class="feed-detail-bar">
             <button type="button" class="icon-btn" @onclick="RequestClose" aria-label="뒤로"><Icon Name="back" /></button>
-            <strong>@Formatting.DayHeading(photo.TakenDate)</strong>
+            <strong>@Formatting.DayHeading(photo.TakenDate, Settings.BirthDate)</strong>
             <span></span>
         </header>
         <section class="feed feed-detail-body">
@@ -21,7 +21,7 @@
                     <UploaderMark Icon="@mark.Icon" Color="@mark.Color" />
                     <strong class="who">@photo.UploaderName</strong>
                     <span class="when">
-                        <span>@Formatting.ShortDay(photo.TakenDate)</span>
+                        <span>@Formatting.ShortDay(photo.TakenDate, Settings.BirthDate)</span>
                         @if (Settings.CanEdit(photo.MemberId, photo.UploaderName))
                         {
                             <button type="button" class="icon-btn tiny" @onclick="() => _editing = photo" aria-label="고치기"><Icon Name="pencil" /></button>

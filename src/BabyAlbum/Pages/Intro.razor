@@ -28,7 +28,7 @@
         </div>
     }
     <div class="intro-scrim">
-        <p class="eyebrow">@($"{Settings.BirthDate.Year}년 {Settings.BirthDate.Month}월 {Settings.BirthDate.Day}일")</p>
+        <p class="eyebrow">@Formatting.WithLifeDay($"{Settings.BirthDate.Year}년 {Settings.BirthDate.Month}월 {Settings.BirthDate.Day}일", Settings.BirthDate.ToString("yyyy-MM-dd"), Settings.BirthDate)</p>
         <h1 class="brand">@Settings.AppName</h1>
         <p class="intro-copy">우리 딸의 하루를 담는 우리 가족 앨범❤️</p>
         @if (_photos.Count > 0)

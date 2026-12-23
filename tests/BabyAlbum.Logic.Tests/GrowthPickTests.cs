@@ -57,8 +57,11 @@ public class GrowthPickTests
         Assert.InRange(refs.P50, 59.7, 59.9);
         Assert.InRange(refs.P3, 55.7, 55.9);
         Assert.InRange(refs.P97, 63.7, 63.9);
-        var day = GrowthPick.DateFor(new DateOnly(2026, 8, 14), months);
+        var birth = new DateOnly(2026, 8, 14);
+        var day = GrowthPick.DateFor(birth, months);
         Assert.Equal(new DateOnly(2026, 11, 13), day);
-        Assert.Equal("2026년 11월 13일 · 생후 3.0개월", GrowthPick.Caption(day, months));
+        Assert.Equal(0, GrowthRank.AgeMonths(birth, birth));
+        Assert.Equal("2026년 8월 14일 · 1일 · 생후 0.0개월", GrowthPick.Caption(birth, birth, 0));
+        Assert.Equal("2026년 11월 13일 · 92일 · 생후 3.0개월", GrowthPick.Caption(birth, day, months));
     }
 }

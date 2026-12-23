@@ -40,7 +40,7 @@
                 <strong>@Title</strong>
                 @if (ShowAge)
                 {
-                    <span>@AgeText.Format(Settings.BirthDate, DateOnly.FromDateTime(DateTime.Today))</span>
+                    <span>@HeaderAge</span>
                 }
             </div>
             <span></span>
@@ -144,6 +144,16 @@
     private string _path = "/";
     private bool ShowAge => ShowTabs;
     private string Title => Settings.AppName;
+    private string HeaderAge
+    {
+        get
+        {
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            var age = AgeText.Format(Settings.BirthDate, today);
+            if (LifeDays.Label(Settings.BirthDate, today) is not { } life) return age;
+            return age.Contains("개월", StringComparison.Ordinal) ? $"{age} · {life}" : age;
+        }
+    }
 
     private ElementReference _fabInput;
     private IJSObjectReference? _uploader;

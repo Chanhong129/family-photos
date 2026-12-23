@@ -51,7 +51,7 @@
                 <span class="avatar" aria-hidden="true">@(current.MediaKind == "video" ? "영" : "순")</span>
                 <div>
                     <strong>@current.Title</strong>
-                    <span class="muted">@Formatting.ShortDay(current.HappenedOn)</span>
+                    <span class="muted">@Formatting.ShortDay(current.HappenedOn, Settings.BirthDate)</span>
                 </div>
             </header>
             @if (current.HasMedia || current.PhotoId is not null)

@@ -205,9 +205,9 @@
         }
     }
 
-    private static string SelectLabel(PhotoDto photo, bool allowed, bool on)
+    private string SelectLabel(PhotoDto photo, bool allowed, bool on)
     {
-        var text = $"{photo.UploaderName}, {Formatting.DayHeading(photo.TakenDate)}";
+        var text = $"{photo.UploaderName}, {Formatting.DayHeading(photo.TakenDate, Settings.BirthDate)}";
         if (!allowed) return text + ", 지울 수 없음";
         return text + (on ? ", 선택됨" : ", 선택");
     }
@@ -216,9 +216,9 @@
 
     private void Open(AlbumGroup post) => Nav.NavigateTo($"/feed?group={Uri.EscapeDataString(post.Key)}");
 
-    private static string Aria(AlbumGroup post, PhotoDto cover)
+    private string Aria(AlbumGroup post, PhotoDto cover)
     {
-        var text = $"{cover.UploaderName}, {Formatting.DayHeading(cover.TakenDate)}";
+        var text = $"{cover.UploaderName}, {Formatting.DayHeading(cover.TakenDate, Settings.BirthDate)}";
         if (post.Items.Count > 1) text += $", {post.Items.Count}장";
         return text;
     }

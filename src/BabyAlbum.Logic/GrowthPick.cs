@@ -22,8 +22,14 @@ public static class GrowthPick
     public static DateOnly DateFor(DateOnly birth, double months) =>
         birth.AddDays((int)Math.Round(months * 30.4375, MidpointRounding.AwayFromZero));
 
-    public static string Caption(DateOnly day, double months) =>
-        $"{day.Year}년 {day.Month}월 {day.Day}일 · 생후 {months.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}개월";
+    public static string Caption(DateOnly birth, DateOnly day, double months)
+    {
+        var age = $"생후 {months.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}개월";
+        var life = LifeDays.Label(birth, day);
+        return life is null
+            ? $"{day.Year}년 {day.Month}월 {day.Day}일 · {age}"
+            : $"{day.Year}년 {day.Month}월 {day.Day}일 · {life} · {age}";
+    }
 
     public static ChartFocus At(double x, IReadOnlyList<double> dotXs, IReadOnlyList<string> dates, IReadOnlyList<double> dotMonths)
     {

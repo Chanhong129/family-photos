@@ -344,7 +344,7 @@
         if (focus.Recorded && DateOnly.TryParse(focus.Date, out var recordedDay))
         {
             at = Months(recordedDay);
-            heading = Formatting.DayHeading(focus.Date!);
+            heading = Formatting.DayHeading(focus.Date!, Birth);
             var entry = Entries.FirstOrDefault(item => item.MeasuredOn == focus.Date);
             recorded = entry is null ? null : Value(entry);
             showChild = true;
@@ -353,7 +353,7 @@
         {
             at = Math.Clamp(focus.Months, 0, 24);
             var day = GrowthPick.DateFor(Birth, at);
-            heading = GrowthPick.Caption(day, at);
+            heading = GrowthPick.Caption(Birth, day, at);
         }
         var vx = X(at);
         var refs = Refs(at);
