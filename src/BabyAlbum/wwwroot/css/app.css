@@ -12,6 +12,32 @@
   --danger: #a33b32;
   --top-h: 64px;
   --nav-h: 64px;
+  --bar-border: 1px;
+  --feed-under-header: 12px;
+  --view-tab-h: 42px;
+  --view-switch-feed-h: calc(0.15rem + var(--view-tab-h) + 0.35rem);
+  --avatar-size: 36px;
+  --feed-card-top-h: calc(var(--avatar-size) + 0.28rem * 2);
+  --action-btn-h: 40px;
+  --feed-actions-h: calc(var(--action-btn-h) + 0.15rem * 2);
+  --feed-memo-two-lines: calc(1.35em * 2);
+  --feed-memo-gap: 0px;
+  --feed-strip-two-lines: calc(
+    100dvh
+    - var(--top-h) - var(--bar-border)
+    - var(--nav-h) - var(--bar-border)
+    - env(safe-area-inset-top, 0px)
+    - env(safe-area-inset-bottom, 0px)
+    - var(--feed-under-header)
+    - var(--view-switch-feed-h)
+    - var(--feed-card-top-h)
+    - var(--feed-actions-h)
+    - var(--feed-memo-two-lines)
+    - var(--feed-memo-gap)
+  );
+  --fab-size: 56px;
+  --fab-right: 16px;
+  --feed-detail-bar-h: 52px;
   --radius: 18px;
   /* 1080px 너비의 가우시안 40px와 같게, 프레임 너비의 약 3.7%. dim 0은 어둡게 하지 않음. */
   --photo-bg-blur: 3.7cqw;
@@ -481,7 +507,7 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
   gap: 0.25rem;
   border: 0;
   background: transparent;
-  min-height: 40px;
+  min-height: var(--action-btn-h);
   padding: 0 0.35rem;
   color: inherit;
 }
@@ -595,7 +621,7 @@ section.picking { padding-bottom: 4.2rem; }
   display: grid;
   grid-template-columns: 44px 1fr 44px;
   align-items: center;
-  min-height: 52px;
+  min-height: var(--feed-detail-bar-h);
   padding: env(safe-area-inset-top) 0.4rem 0;
   background: var(--bg);
 }
@@ -916,17 +942,44 @@ html.dark .update-banner {
 .feed .card { border-radius: 0; }
 .feed .card-top, .feed .actions, .feed .like-line, .feed .memo, .feed .comments { padding-inline: 16px; }
 .feed .strip {
+  /* 카드가 보기 전환 아래 붙었을 때, 아래 탭이 메모 둘째 줄 끝에서 멈추게 사진 높이를 맞춥니다. */
+  height: var(--feed-strip-two-lines);
+  max-height: var(--feed-strip-two-lines);
+  aspect-ratio: auto;
+}
+.feed-detail .strip {
+  /* 분석 상세는 보기 전환과 아래 탭이 없고, 날짜 막대와 올린 시각이 있습니다. */
   height: auto;
   aspect-ratio: 4 / 5;
-  max-height: calc(100dvh - var(--top-h) - var(--nav-h) - 9.6rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  max-height: calc(
+    100dvh
+    - var(--feed-detail-bar-h)
+    - env(safe-area-inset-top, 0px)
+    - env(safe-area-inset-bottom, 0px)
+    - 0.4rem
+    - var(--feed-card-top-h)
+    - var(--feed-actions-h)
+    - 1.5rem
+    - var(--feed-memo-two-lines)
+    - 1.2rem
+  );
 }
 .feed .card { margin-bottom: 0.35rem; }
 .feed .card-top { padding-block: 0.28rem; gap: 0.45rem; }
 .feed .card-top .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .feed .card-top .when { margin-left: auto; display: flex; align-items: center; gap: 0.05rem; color: var(--muted); font-size: 0.82rem; flex: none; }
 .feed .actions { padding-block: 0.15rem; }
-.feed .memo { margin: 0; padding-top: 0; padding-bottom: 0.45rem; line-height: 1.35; }
-.avatar-mark { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #6b463c; }
+.feed .memo {
+  margin: 0;
+  padding-top: 0;
+  padding-bottom: 0.45rem;
+  line-height: 1.35;
+}
+.main:has(.feed) .feed .memo {
+  /* + 버튼이 메모 오른쪽을 가리지 않게 비워 둡니다. */
+  padding-right: calc(var(--fab-right) + var(--fab-size) + 8px);
+}
+.avatar-mark { width: var(--avatar-size); height: var(--avatar-size); border-radius: 50%; display: grid; place-items: center; flex: none; color: #6b463c; }
 .avatar-mark .icon { width: 20px; height: 20px; }
 .sheet-scrim { position: fixed; inset: 0; z-index: 45; background: rgba(20, 12, 8, 0.45); }
 .viewer .sheet-scrim { z-index: 55; }
@@ -1204,13 +1257,13 @@ html.dark .edit-sheet input[type="date"]::-webkit-calendar-picker-indicator {
 }
 .main:has(.feed) .view-switch { margin-bottom: 0; padding: 0.15rem 16px 0.35rem; box-sizing: border-box; }
 .view-switch a {
-  height: 42px; border-radius: 12px; display: grid; place-items: center;
+  height: var(--view-tab-h); border-radius: 12px; display: grid; place-items: center;
   color: var(--muted); background: var(--bg-2);
 }
 .fab {
-  position: fixed; z-index: 25; right: 16px;
+  position: fixed; z-index: 25; right: var(--fab-right);
   bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 14px);
-  width: 56px; height: 56px; border-radius: 50%;
+  width: var(--fab-size); height: var(--fab-size); border-radius: 50%;
   display: grid; place-items: center; text-decoration: none; color: var(--ink);
   background: color-mix(in srgb, var(--bg-2) 42%, transparent);
   border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
