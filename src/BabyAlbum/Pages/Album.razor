@@ -1,4 +1,5 @@
 @page "/"
+@implements IDisposable
 @inject PhotoApi Api
 @inject LocalSettings Settings
 @inject NavigationManager Nav
@@ -122,6 +123,7 @@
     private readonly DateOnly _today = DateOnly.FromDateTime(DateTime.Today);
     private ElementReference _cal;
     private ElementReference _viewport;
+    private bool _resizeBound;
     private long _pid = -1;
     private double _sx;
     private double _sy;
@@ -188,6 +190,27 @@
         await Load();
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await FitCalendar(_pid != -1 && _locked ? "swipe" : "rest");
+        if (!firstRender || _resizeBound) return;
+        _resizeBound = true;
+        try { await JS.InvokeVoidAsync("babyAlbum.watchCalendarFit", _viewport); } catch (JSException) { }
+    }
+
+    public void Dispose()
+    {
+        try { _ = JS.InvokeVoidAsync("babyAlbum.unwatchCalendarFit"); }
+        catch (JSException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    private async Task FitCalendar(string mode = "rest")
+    {
+        try { await JS.InvokeVoidAsync("babyAlbum.fitCalendar", _viewport, mode); }
+        catch (JSException) { }
+    }
+
     private async Task Load()
     {
         _loading = true;
@@ -226,6 +249,7 @@
         finally
         {
             _loading = false;
+            await FitCalendar();
         }
     }
 
@@ -329,6 +353,7 @@
             }
             _locked = true;
             try { await JS.InvokeVoidAsync("babyAlbum.capture", _cal, _pid); } catch (JSException) { }
+            await FitCalendar("swipe");
         }
         _drag = dx;
     }
@@ -349,6 +374,7 @@
         {
             _anim = true;
             _drag = 0;
+            await FitCalendar();
             return;
         }
         _anim = true;
@@ -368,6 +394,7 @@
         _cells = AlbumCalendar.Cells(_year, _month);
         Nav.NavigateTo($"/?month={cursor:yyyy-MM}", replace: true);
         await Load();
+        await FitCalendar();
     }
 
     private void OnKey(KeyboardEventArgs e)
