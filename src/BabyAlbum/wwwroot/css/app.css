@@ -206,6 +206,9 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
 .main.with-tabs { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 24px); }
 /* 6주 달은 행이 늘어나면 떠 있는 + 버튼과 아래 탭에 가릴 수 있어, 마지막 줄이 그 위로 올라오게 여백을 둔다. */
 .main.with-tabs:has(.cal) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
   padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 56px + 14px + 20px);
 }
 
@@ -314,6 +317,21 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
 .month-picker-grid button.on { background: var(--accent); color: var(--accent-ink); }
 .month-picker-grid button:disabled { opacity: 0.28; }
 
+/* 격자 아래 빈 곳에서도 달을 넘길 수 있게, 달력 칸을 아래 탭 바로 위까지 늘린다.
+   + 버튼과 아래 탭은 위에 떠 있어서 누르기는 그대로다. */
+.cal {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  touch-action: pan-y;
+  margin-bottom: calc(-1 * (var(--nav-h) + env(safe-area-inset-bottom) + 56px + 14px + 20px));
+  padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 56px + 14px + 20px);
+}
+.cal-below {
+  flex: 1 1 auto;
+  min-height: 48px;
+  touch-action: pan-y;
+}
 .cal-head {
   position: relative;
   display: grid;
