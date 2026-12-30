@@ -20,8 +20,21 @@
   --feed-card-top-h: calc(var(--avatar-size) + 0.28rem * 2);
   --action-btn-h: 40px;
   --feed-actions-h: calc(var(--action-btn-h) + 0.15rem * 2);
-  --feed-memo-two-lines: calc(1.35em * 2 + 0.45rem);
-  --feed-memo-gap: 4px;
+  --feed-memo-two-lines: calc(1.35em * 2);
+  --feed-memo-gap: 0px;
+  --feed-strip-two-lines: calc(
+    100dvh
+    - var(--top-h) - var(--bar-border)
+    - var(--nav-h) - var(--bar-border)
+    - env(safe-area-inset-top, 0px)
+    - env(safe-area-inset-bottom, 0px)
+    - var(--feed-under-header)
+    - var(--view-switch-feed-h)
+    - var(--feed-card-top-h)
+    - var(--feed-actions-h)
+    - var(--feed-memo-two-lines)
+    - var(--feed-memo-gap)
+  );
   --fab-size: 56px;
   --fab-right: 16px;
   --feed-detail-bar-h: 52px;
@@ -929,25 +942,15 @@ html.dark .update-banner {
 .feed .card { border-radius: 0; }
 .feed .card-top, .feed .actions, .feed .like-line, .feed .memo, .feed .comments { padding-inline: 16px; }
 .feed .strip {
-  height: auto;
-  aspect-ratio: 4 / 5;
-  /* 실제 크롬 높이: 위 막대, 보기 전환, 카드 머리, 동작 줄, 메모 두 줄, 아래 탭, safe-area. */
-  max-height: calc(
-    100dvh
-    - var(--top-h) - var(--bar-border)
-    - var(--nav-h) - var(--bar-border)
-    - env(safe-area-inset-top, 0px)
-    - env(safe-area-inset-bottom, 0px)
-    - var(--feed-under-header)
-    - var(--view-switch-feed-h)
-    - var(--feed-card-top-h)
-    - var(--feed-actions-h)
-    - var(--feed-memo-two-lines)
-    - var(--feed-memo-gap)
-  );
+  /* 카드가 보기 전환 아래 붙었을 때, 아래 탭이 메모 둘째 줄 끝에서 멈추게 사진 높이를 맞춥니다. */
+  height: var(--feed-strip-two-lines);
+  max-height: var(--feed-strip-two-lines);
+  aspect-ratio: auto;
 }
 .feed-detail .strip {
   /* 분석 상세는 보기 전환과 아래 탭이 없고, 날짜 막대와 올린 시각이 있습니다. */
+  height: auto;
+  aspect-ratio: 4 / 5;
   max-height: calc(
     100dvh
     - var(--feed-detail-bar-h)
