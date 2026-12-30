@@ -17,9 +17,9 @@ public class GridWindowTests
     public void FirstScreenKeepsTheNewestCellsOnly()
     {
         var keys = Enumerable.Range(1, 40).Select(i => $"g{i}").ToList();
-        Assert.Equal(9, GridWindow.FirstScreenCells);
+        Assert.Equal(15, GridWindow.FirstScreenCells);
         Assert.Equal(12, GridWindow.NextBatchCells);
-        Assert.Equal(keys.Take(9), GridWindow.FirstScreenKeys(keys));
+        Assert.Equal(keys.Take(15), GridWindow.FirstScreenKeys(keys));
         Assert.Equal(keys.Take(3), GridWindow.FirstScreenKeys(keys, 3));
         Assert.Empty(GridWindow.FirstScreenKeys([]));
         Assert.Equal(keys, GridWindow.FirstScreenKeys(keys, 80));
@@ -28,9 +28,9 @@ public class GridWindowTests
     [Fact]
     public void NextBatchAppendsTwelveCells()
     {
-        Assert.Equal(9, GridWindow.GrowShown(0, GridWindow.FirstScreenCells, 40));
-        Assert.Equal(21, GridWindow.GrowShown(9, GridWindow.NextBatchCells, 40));
+        Assert.Equal(15, GridWindow.GrowShown(0, GridWindow.FirstScreenCells, 40));
+        Assert.Equal(27, GridWindow.GrowShown(15, GridWindow.NextBatchCells, 40));
         Assert.Equal(40, GridWindow.GrowShown(33, GridWindow.NextBatchCells, 40));
-        Assert.Equal(0, GridWindow.GrowShown(9, GridWindow.NextBatchCells, 0));
+        Assert.Equal(0, GridWindow.GrowShown(15, GridWindow.NextBatchCells, 0));
     }
 }

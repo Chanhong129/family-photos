@@ -406,6 +406,8 @@ window.babyAlbum = {
     }
     const maybeMore = () => {
       if (!this._gridMoreArmed || !this._gridMore) return;
+      // 첫 15칸이 화면을 거의 채워도, 스크롤하기 전에는 다음 묶음을 부르지 않습니다.
+      if ((window.scrollY || 0) < 24) return;
       const height = this.pageHeight();
       if (window.scrollY + window.innerHeight >= height - 280) {
         this._gridMore.dotnet.invokeMethodAsync("OnVisible").catch(() => {});

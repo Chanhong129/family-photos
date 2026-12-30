@@ -3,7 +3,7 @@ namespace BabyAlbum.Logic;
 /// <summary>격자가 어떤 칸을 보여 주고, 썸네일을 받을지 정합니다.</summary>
 public static class GridWindow
 {
-    public const int FirstScreenCells = 9;
+    public const int FirstScreenCells = 15;
     public const int NextBatchCells = 12;
 
     /// <summary>화면에 가깝거나, 이미 받아 둔 썸네일이면 바로 보여 줍니다.</summary>
