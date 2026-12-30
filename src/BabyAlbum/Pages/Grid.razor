@@ -171,9 +171,15 @@
     {
         if (_loading || _loadingMore || !HasMoreToShow) return;
         _loadingMore = true;
-        await InvokeAsync(StateHasChanged);
         try
         {
+            // 15칸이 화면을 거의 채워도, 맨 위에 있는 동안에는 다음 묶음을 받지 않습니다.
+            if (!_restoring)
+            {
+                var y = await JS.InvokeAsync<double>("babyAlbum.readScroll");
+                if (y < 24) return;
+            }
+            await InvokeAsync(StateHasChanged);
             var target = _shown + GridWindow.NextBatchCells;
             await EnsureAvailableAsync(target);
             _error = null;
@@ -196,7 +202,8 @@
         for (var guard = 0; guard < 20 && AvailableAfterRebuild() < needed && Library.HasMore; guard++)
         {
             var before = Library.PrefixCount;
-            await Library.LoadMoreAsync(GridWindow.NextBatchCells);
+            var pageSize = Library.PrefixStarted ? GridWindow.NextBatchCells : GridWindow.FirstScreenCells;
+            await Library.LoadMoreAsync(pageSize);
             Rebuild();
             if (Library.PrefixCount == before) break;
         }
