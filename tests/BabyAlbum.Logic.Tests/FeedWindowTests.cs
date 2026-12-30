@@ -32,4 +32,22 @@ public class FeedWindowTests
         Assert.Equal(new[] { 1, 2, 3 }, FeedWindow.CarouselSlots(2, 6));
         Assert.Equal(new[] { 0, 1 }, FeedWindow.CarouselSlots(0, 4));
     }
+
+    [Fact]
+    public void PrefetchKeepsOnlyThePhotosVisibleWhenTheDayOpens()
+    {
+        var groups = new IReadOnlyList<string>[]
+        {
+            new[] { "cover", "next", "later" },
+            new[] { "other" },
+        };
+        Assert.Equal(new[] { "cover", "next" }, FeedWindow.PrefetchIds(groups));
+
+        var single = new IReadOnlyList<string>[]
+        {
+            new[] { "only" },
+            new[] { "below" },
+        };
+        Assert.Equal(new[] { "only", "below" }, FeedWindow.PrefetchIds(single));
+    }
 }

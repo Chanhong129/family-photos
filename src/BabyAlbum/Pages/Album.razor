@@ -263,11 +263,12 @@
         try
         {
             await Library.LoadDateAsync(iso);
-            foreach (var photo in Library.PhotosOnDate(iso))
-            {
-                _ = Images.PrefetchAsync(photo.Id, "thumb");
-                _ = Images.PrefetchAsync(photo.Id, "display");
-            }
+            var groups = Library.FeedGroups()
+                .Where(group => group.Items.Count > 0 && group.Items[0].TakenDate == iso)
+                .Select(group => (IReadOnlyList<string>)group.Items.Select(photo => photo.Id).ToList())
+                .ToList();
+            foreach (var id in FeedWindow.PrefetchIds(groups))
+                _ = Images.PrefetchAsync(id, "display");
         }
         catch (ApiException)
         {

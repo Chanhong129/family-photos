@@ -28,6 +28,18 @@ public static class FeedWindow
         return Math.Abs(slideIndex - currentIndex) <= Math.Max(0, radius);
     }
 
+    /// <summary>피드를 열었을 때 바로 보이는 사진만 고릅니다. 첫 묶음의 현재 장과 옆 장, 한 장뿐이면 다음 묶음의 첫 장입니다.</summary>
+    public static IReadOnlyList<string> PrefetchIds(IReadOnlyList<IReadOnlyList<string>> groups)
+    {
+        var ids = new List<string>();
+        if (groups.Count == 0 || groups[0].Count == 0) return ids;
+        foreach (var slot in CarouselSlots(0, groups[0].Count))
+            ids.Add(groups[0][slot]);
+        if (groups[0].Count == 1 && groups.Count > 1 && groups[1].Count > 0)
+            ids.Add(groups[1][0]);
+        return ids;
+    }
+
     public static IReadOnlyList<int> CarouselSlots(int index, int count, int radius = 1)
     {
         if (count <= 0) return [];

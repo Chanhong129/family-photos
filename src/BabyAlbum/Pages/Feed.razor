@@ -16,11 +16,11 @@
     {
         <p class="error">@_error</p>
     }
-    @if (!FeedList.CanShowPartial(Library.Loaded, _posts.Count) && _posts.Count == 0 && _error is null)
+    @if (_posts.Count == 0 && _error is null && (!Library.Loaded || Library.HasMore || _filling))
     {
         <p class="muted center">불러오는 중…</p>
     }
-    else if (_posts.Count == 0)
+    else if (_posts.Count == 0 && _error is null)
     {
         <div class="empty">
             <h1>아직 사진이 없어요</h1>
@@ -123,8 +123,17 @@
         var key = GroupQuery ?? DateQuery ?? "";
         if (_openedKey == key) return;
         if (!Library.Loaded && _openedKey is null) return;
-        await OpenAsync();
+        try
+        {
+            await OpenAsync();
+            _error = null;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
         Rebuild();
+        _ = FillRestAsync();
     }
 
     private async Task OpenAsync()
@@ -174,16 +183,20 @@
                 await Task.Delay(25);
             for (var guard = 0; guard < 200 && Library.HasMore; guard++)
             {
-                var before = Library.Items.Count;
+                var cursorBefore = Library.Cursor;
+                var started = Library.PrefixStarted;
                 await Library.LoadMoreAsync(60);
-                _restoreAnchor = !string.IsNullOrEmpty(_anchorGroup);
+                try { await JS.InvokeVoidAsync("babyAlbum.holdVisibleGroup"); }
+                catch (JSException) { }
+                _restoreAnchor = true;
                 await InvokeAsync(() =>
                 {
                     Rebuild();
                     StateHasChanged();
                 });
                 await InvokeAsync(StateHasChanged);
-                if (Library.Items.Count == before) break;
+                if (!Library.HasMore) break;
+                if (started && string.Equals(Library.Cursor, cursorBefore, StringComparison.Ordinal)) break;
             }
         }
         catch (ApiException ex)
@@ -193,7 +206,7 @@
         finally
         {
             _filling = false;
-            _restoreAnchor = !string.IsNullOrEmpty(_anchorGroup);
+            _restoreAnchor = true;
             await InvokeAsync(StateHasChanged);
         }
     }
@@ -207,18 +220,13 @@
             if (found)
             {
                 _scrollGroup = null;
-                if (!string.IsNullOrEmpty(_anchorGroup))
-                    await JS.InvokeVoidAsync("babyAlbum.anchorGroup", _anchorGroup);
+                await JS.InvokeVoidAsync("babyAlbum.holdVisibleGroup");
             }
         }
-        else if (_restoreAnchor && !string.IsNullOrEmpty(_anchorGroup))
+        else if (_restoreAnchor)
         {
-            await JS.InvokeVoidAsync("babyAlbum.pinAnchor", _anchorGroup);
-            if (!_filling) 
-            {
-                _restoreAnchor = false;
-                _anchorGroup = null;
-            }
+            await JS.InvokeVoidAsync("babyAlbum.pinAnchor", null);
+            if (!_filling) _restoreAnchor = false;
         }
         else if (_scrollGroup is null && _scroll is int y)
         {
@@ -356,6 +364,7 @@
             Browse.FeedScroll = (int)Math.Round(await JS.InvokeAsync<double>("babyAlbum.storedScroll", "feed"));
             await JS.InvokeVoidAsync("babyAlbum.unobserve", _sentinel);
             if (_watchingCards) await JS.InvokeVoidAsync("babyAlbum.unwatchFeedCards");
+            await JS.InvokeVoidAsync("babyAlbum.releaseAnchor");
         }
         catch (Exception ex) when (ex is JSDisconnectedException or JSException) { }
         _self?.Dispose();

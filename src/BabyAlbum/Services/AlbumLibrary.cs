@@ -10,6 +10,7 @@ public sealed class AlbumLibrary
     private readonly BrowseState _browse;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly HashSet<string> _explicitDates = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _prefixIds = new(StringComparer.Ordinal);
     private bool _prefixStarted;
     private string? _prefixOldestDate;
 
@@ -25,6 +26,8 @@ public sealed class AlbumLibrary
     public bool HasMore => _browse.AlbumHasMore;
     public bool Loading { get; private set; }
     public bool PrefixStarted => _prefixStarted;
+    public int PrefixCount => _prefixIds.Count;
+    public string? Cursor => _browse.AlbumCursor;
 
     /// <summary>다음 페이지가 없을 때까지 이어서 받습니다.</summary>
     public async Task LoadAllAsync()
@@ -35,9 +38,11 @@ public sealed class AlbumLibrary
         {
             for (var guard = 0; guard < 200 && _browse.AlbumHasMore; guard++)
             {
-                var before = _browse.Album.Count;
+                var cursorBefore = _browse.AlbumCursor;
+                var started = _prefixStarted;
                 await FetchPageAsync(60);
-                if (!_browse.AlbumHasMore || (_browse.Album.Count == before && _prefixStarted)) return;
+                if (!_browse.AlbumHasMore) return;
+                if (started && string.Equals(_browse.AlbumCursor, cursorBefore, StringComparison.Ordinal)) return;
             }
         }
         finally
@@ -95,6 +100,7 @@ public sealed class AlbumLibrary
         if (!_browse.AlbumHasMore) return;
         var page = await _api.ListAsync(null, _browse.AlbumCursor, pageSize, "desc", "taken");
         Merge(page.Items);
+        foreach (var photo in page.Items) _prefixIds.Add(photo.Id);
         _browse.AlbumCursor = page.NextCursor;
         _browse.AlbumHasMore = page.NextCursor is not null;
         _browse.AlbumLoaded = true;
@@ -137,9 +143,10 @@ public sealed class AlbumLibrary
         for (var attempt = 0; attempt < 40; attempt++)
         {
             if (Groups().Any(group => group.Key == key) || !_browse.AlbumHasMore) return;
-            var before = _browse.Album.Count;
+            var cursorBefore = _browse.AlbumCursor;
+            var started = _prefixStarted;
             await LoadMoreAsync(24);
-            if (_browse.Album.Count == before && _prefixStarted) return;
+            if (started && string.Equals(_browse.AlbumCursor, cursorBefore, StringComparison.Ordinal)) return;
         }
     }
 
@@ -167,6 +174,10 @@ public sealed class AlbumLibrary
     }
 
     public List<AlbumGroup> Groups() => Arrange(_browse.Album);
+
+    /// <summary>격자는 최신순으로 이어 받은 사진만 보여 줍니다.</summary>
+    public List<AlbumGroup> PrefixGroups() =>
+        Arrange(_browse.Album.Where(item => _prefixIds.Contains(item.Id)).ToList());
 
     /// <summary>피드에 그려도 되는, 사진이 모두 모인 날짜의 묶음입니다.</summary>
     public List<AlbumGroup> FeedGroups() =>
@@ -196,8 +207,6 @@ public sealed class AlbumLibrary
 
     private static int CompareNewestFirst(PhotoDto left, PhotoDto right)
     {
-        var date = string.CompareOrdinal(right.TakenDate, left.TakenDate);
-        if (date != 0) return date;
         var taken = string.CompareOrdinal(right.TakenAt ?? "", left.TakenAt ?? "");
         if (taken != 0) return taken;
         return string.CompareOrdinal(right.Id, left.Id);
@@ -206,6 +215,7 @@ public sealed class AlbumLibrary
     public void ResetWindow()
     {
         _explicitDates.Clear();
+        _prefixIds.Clear();
         _prefixStarted = false;
         _prefixOldestDate = null;
     }

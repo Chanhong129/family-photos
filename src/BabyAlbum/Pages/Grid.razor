@@ -99,10 +99,8 @@
     {
         try
         {
-            if (!Library.Loaded || !Library.PrefixStarted || (Library.Items.Count < 40 && Library.HasMore))
+            if (!Library.PrefixStarted || (Library.PrefixCount < 40 && Library.HasMore))
                 await Library.LoadMoreAsync(40);
-            if (Library.PrefixStarted && Library.HasMore && Library.FeedGroups().Count != Library.Groups().Count)
-                await Library.LoadAllAsync();
             _error = null;
         }
         catch (ApiException ex)
@@ -148,7 +146,7 @@
     private void Rebuild()
     {
         _posts.Clear();
-        _posts.AddRange(Library.Groups());
+        _posts.AddRange(Library.PrefixGroups());
         _photos.Clear();
         foreach (var post in _posts)
             _photos.AddRange(post.Items);
