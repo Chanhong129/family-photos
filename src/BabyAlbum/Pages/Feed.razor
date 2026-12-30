@@ -16,14 +16,11 @@
     {
         <p class="error">@_error</p>
     }
-    @if (!FeedList.CanShow(Library.Loaded, Library.HasMore))
+    @if (_posts.Count == 0 && _error is null && (!Library.Loaded || Library.HasMore || _filling))
     {
-        @if (_error is null)
-        {
-            <p class="muted center">불러오는 중…</p>
-        }
+        <p class="muted center">불러오는 중…</p>
     }
-    else if (_posts.Count == 0)
+    else if (_posts.Count == 0 && _error is null)
     {
         <div class="empty">
             <h1>아직 사진이 없어요</h1>
@@ -53,7 +50,8 @@
                                Index="IndexOf(current)"
                                IndexChanged="i => SetIndex(current.Key, i)"
                                OnDoubleTap="() => Burst(current)"
-                               Heart="@(_heartPost == current.Key)" />
+                               Heart="@(_heartPost == current.Key)"
+                               LoadDisplay="@IsNear(current.Key)" />
                 <PhotoActions Photo="photo" OnComment="() => _comment = photo" OnChanged="Refresh" />
                 @if (!string.IsNullOrWhiteSpace(photo.Memo))
                 {
@@ -70,15 +68,21 @@
 @code {
     private readonly List<AlbumGroup> _posts = [];
     private readonly Dictionary<string, int> _index = new();
+    private readonly HashSet<string> _near = new(StringComparer.Ordinal);
     private ElementReference _sentinel;
     private DotNetObjectReference<Feed>? _self;
     private bool _observing;
+    private bool _watchingCards;
     private bool _restoredScroll;
+    private bool _filling;
     private string? _error;
     private string? _heartPost;
     private int _burst;
     private int? _scroll;
     private string? _scrollGroup;
+    private string? _anchorGroup;
+    private string? _openedKey;
+    private bool _restoreAnchor;
     private PhotoDto? _comment;
     private PhotoDto? _editing;
     private List<PhotoDto>? _editingGroup;
@@ -96,71 +100,114 @@
 
     private async Task LoadInitial()
     {
+        _openedKey = GroupQuery ?? DateQuery ?? "";
         try
         {
-            if (!FeedList.CanShow(Library.Loaded, Library.HasMore))
-                await Library.LoadAllAsync();
+            await OpenAsync();
             _error = null;
         }
         catch (ApiException ex)
         {
             _error = ex.Message;
         }
-        await InvokeAsync(async () =>
+        await InvokeAsync(() =>
         {
-            await ApplyQueryAsync();
             Rebuild();
             StateHasChanged();
         });
+        _ = FillRestAsync();
     }
 
     protected override async Task OnParametersSetAsync()
     {
-        if (!FeedList.CanShow(Library.Loaded, Library.HasMore)) return;
-        await ApplyQueryAsync();
+        var key = GroupQuery ?? DateQuery ?? "";
+        if (_openedKey == key) return;
+        if (!Library.Loaded && _openedKey is null) return;
+        try
+        {
+            await OpenAsync();
+            _error = null;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
         Rebuild();
+        _ = FillRestAsync();
     }
 
-    private async Task ApplyQueryAsync()
+    private async Task OpenAsync()
     {
+        _openedKey = GroupQuery ?? DateQuery ?? "";
         if (!string.IsNullOrEmpty(GroupQuery))
         {
             _scrollGroup = GroupQuery;
+            _anchorGroup = GroupQuery;
             _scroll = null;
             _index[GroupQuery] = 0;
             Browse.FeedCarousel[GroupQuery] = 0;
-            try
-            {
-                await Library.EnsureGroupAsync(GroupQuery);
-                _error = null;
-            }
-            catch (ApiException ex)
-            {
-                _error = ex.Message;
-            }
+            _near.Add(GroupQuery);
+            await Library.EnsureGroupAsync(GroupQuery);
         }
         else if (!string.IsNullOrEmpty(DateQuery))
         {
             _scroll = null;
-            try
+            _scrollGroup = await Library.EnsureDateAsync(DateQuery);
+            _anchorGroup = _scrollGroup;
+            if (_scrollGroup is not null)
             {
-                _scrollGroup = await Library.EnsureDateAsync(DateQuery);
-                if (_scrollGroup is not null)
-                {
-                    _index[_scrollGroup] = 0;
-                    Browse.FeedCarousel[_scrollGroup] = 0;
-                }
-                _error = null;
-            }
-            catch (ApiException ex)
-            {
-                _error = ex.Message;
+                _index[_scrollGroup] = 0;
+                Browse.FeedCarousel[_scrollGroup] = 0;
+                _near.Add(_scrollGroup);
             }
         }
-        else if (!_restoredScroll)
+        else
         {
-            _scroll = Browse.FeedScroll;
-            _restoredScroll = true;
+            if (!Library.PrefixStarted)
+                await Library.LoadMoreAsync(60);
+            if (!_restoredScroll)
+            {
+                _scroll = Browse.FeedScroll;
+                _restoredScroll = true;
+            }
+        }
+    }
+
+    private async Task FillRestAsync()
+    {
+        if (_filling || !Library.HasMore) return;
+        _filling = true;
+        try
+        {
+            for (var wait = 0; wait < 40 && _scrollGroup is not null; wait++)
+                await Task.Delay(25);
+            for (var guard = 0; guard < 200 && Library.HasMore; guard++)
+            {
+                var cursorBefore = Library.Cursor;
+                var started = Library.PrefixStarted;
+                await Library.LoadMoreAsync(60);
+                try { await JS.InvokeVoidAsync("babyAlbum.holdVisibleGroup"); }
+                catch (JSException) { }
+                _restoreAnchor = true;
+                await InvokeAsync(() =>
+                {
+                    Rebuild();
+                    StateHasChanged();
+                });
+                await InvokeAsync(StateHasChanged);
+                if (!Library.HasMore) break;
+                if (started && string.Equals(Library.Cursor, cursorBefore, StringComparison.Ordinal)) break;
+            }
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _filling = false;
+            _restoreAnchor = true;
+            await InvokeAsync(StateHasChanged);
         }
     }
 
@@ -170,36 +217,60 @@
         if (_scrollGroup is not null && _posts.Any(post => post.Key == _scrollGroup))
         {
             var found = await JS.InvokeAsync<bool>("babyAlbum.scrollToGroup", _scrollGroup);
-            if (found) _scrollGroup = null;
+            if (found)
+            {
+                _scrollGroup = null;
+                await JS.InvokeVoidAsync("babyAlbum.holdVisibleGroup");
+            }
+        }
+        else if (_restoreAnchor)
+        {
+            await JS.InvokeVoidAsync("babyAlbum.pinAnchor", null);
+            if (!_filling) _restoreAnchor = false;
         }
         else if (_scrollGroup is null && _scroll is int y)
         {
             _scroll = null;
             await JS.InvokeVoidAsync("babyAlbum.scrollToY", y);
         }
-        if (_observing || !Library.HasMore || !FeedList.CanShow(Library.Loaded, Library.HasMore)) return;
+        await WatchCardsAsync();
+        if (_observing || !Library.HasMore) return;
         _self ??= DotNetObjectReference.Create(this);
         await JS.InvokeVoidAsync("babyAlbum.observeSentinel", _sentinel, _self);
         _observing = true;
     }
 
-    [JSInvokable]
-    public Task OnVisible() => LoadMore();
-
-    private async Task LoadMore()
+    private async Task WatchCardsAsync()
     {
-        if (Library.Loading || !Library.HasMore) return;
+        if (_posts.Count == 0) return;
+        _self ??= DotNetObjectReference.Create(this);
         try
         {
-            await Library.LoadAllAsync();
-            _error = null;
+            await JS.InvokeVoidAsync("babyAlbum.watchFeedCards", _self);
+            _watchingCards = true;
         }
-        catch (ApiException ex)
-        {
-            _error = ex.Message;
-        }
-        Rebuild();
+        catch (JSException) { }
     }
+
+    [JSInvokable]
+    public Task OnVisible() => FillRestAsync();
+
+    [JSInvokable]
+    public Task OnCardsNear(CardNearUpdate[] updates)
+    {
+        var changed = false;
+        foreach (var update in updates)
+        {
+            if (string.IsNullOrEmpty(update.Key)) continue;
+            if (update.Near) changed |= _near.Add(update.Key);
+            else changed |= _near.Remove(update.Key);
+        }
+        if (!string.IsNullOrEmpty(_anchorGroup)) _near.Add(_anchorGroup);
+        if (changed) StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    private bool IsNear(string key) => _near.Contains(key) || string.Equals(key, _anchorGroup, StringComparison.Ordinal);
 
     private void SetIndex(string key, int index)
     {
@@ -210,8 +281,7 @@
     private void Rebuild()
     {
         _posts.Clear();
-        if (!FeedList.CanShow(Library.Loaded, Library.HasMore)) return;
-        _posts.AddRange(Library.Groups());
+        _posts.AddRange(Library.FeedGroups());
         foreach (var post in _posts)
         {
             if (Browse.FeedCarousel.TryGetValue(post.Key, out var saved)) _index[post.Key] = saved;
@@ -287,20 +357,22 @@
         Rebuild();
     }
 
-    private void RemovePhoto(PhotoDto photo)
-    {
-        Browse.Remove(photo.Id);
-        Rebuild();
-    }
-
     public async ValueTask DisposeAsync()
     {
         try
         {
             Browse.FeedScroll = (int)Math.Round(await JS.InvokeAsync<double>("babyAlbum.storedScroll", "feed"));
             await JS.InvokeVoidAsync("babyAlbum.unobserve", _sentinel);
+            if (_watchingCards) await JS.InvokeVoidAsync("babyAlbum.unwatchFeedCards");
+            await JS.InvokeVoidAsync("babyAlbum.releaseAnchor");
         }
         catch (Exception ex) when (ex is JSDisconnectedException or JSException) { }
         _self?.Dispose();
+    }
+
+    public sealed class CardNearUpdate
+    {
+        public string Key { get; set; } = "";
+        public bool Near { get; set; }
     }
 }

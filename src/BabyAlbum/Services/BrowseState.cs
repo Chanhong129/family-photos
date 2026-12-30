@@ -72,12 +72,15 @@ public sealed class BrowseState
         Album.RemoveAll(item => item.Id == photoId);
     }
 
+    public Action? ListsForgotten { get; set; }
+
     public void ForgetLists()
     {
         AlbumLoaded = false;
         Album.Clear();
         AlbumCursor = null;
         AlbumHasMore = true;
+        ListsForgotten?.Invoke();
         FeedScroll = 0;
         FeedCarousel.Clear();
         GridScroll = 0;

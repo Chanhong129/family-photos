@@ -18,6 +18,14 @@ public sealed class ImageCache
         _js = js;
     }
 
+    public bool TryGetUrl(string id, string variant, out string url)
+    {
+        var key = id + "\n" + variant + "\n" + Stamp(id);
+        return _urls.TryGetValue(key, out url!);
+    }
+
+    public Task PrefetchAsync(string id, string variant) => GetUrlAsync(id, variant);
+
     public Task<string?> GetUrlAsync(string id, string variant)
     {
         var key = id + "\n" + variant + "\n" + Stamp(id);
