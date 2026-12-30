@@ -355,6 +355,53 @@ window.babyAlbum = {
       requestAnimationFrame(() => window.scrollTo(0, top));
     });
   },
+  watchFeedCards(dotnet) {
+    this.unwatchFeedCards();
+    const io = new IntersectionObserver((entries) => {
+      const updates = [];
+      for (const entry of entries) {
+        const key = entry.target.getAttribute("data-group");
+        if (key) updates.push({ key, near: entry.isIntersecting });
+      }
+      if (updates.length) dotnet.invokeMethodAsync("OnCardsNear", updates).catch(() => {});
+    }, { rootMargin: "800px 0px" });
+    document.querySelectorAll(".feed-card").forEach((el) => io.observe(el));
+    this._feedIo = io;
+  },
+  unwatchFeedCards() {
+    if (!this._feedIo) return;
+    this._feedIo.disconnect();
+    this._feedIo = null;
+  },
+  anchorGroup(key) {
+    const nodes = document.querySelectorAll("[data-group]");
+    let el = null;
+    for (const node of nodes) {
+      if (node.getAttribute("data-group") === key) { el = node; break; }
+    }
+    this._feedAnchor = el ? { key, top: el.getBoundingClientRect().top } : null;
+  },
+  restoreAnchor() {
+    const anchor = this._feedAnchor;
+    if (!anchor) return false;
+    const nodes = document.querySelectorAll("[data-group]");
+    let el = null;
+    for (const node of nodes) {
+      if (node.getAttribute("data-group") === anchor.key) { el = node; break; }
+    }
+    if (!el) return false;
+    const delta = el.getBoundingClientRect().top - anchor.top;
+    if (Math.abs(delta) > 1) window.scrollTo(0, Math.max(0, (window.scrollY || 0) + delta));
+    return true;
+  },
+  pinAnchor(key) {
+    if (key && (!this._feedAnchor || this._feedAnchor.key !== key)) this.anchorGroup(key);
+    const apply = () => this.restoreAnchor();
+    apply();
+    requestAnimationFrame(apply);
+    setTimeout(apply, 40);
+    setTimeout(apply, 120);
+  },
   observeSentinel(el, dotnet) {
     if (!el) return;
     const io = new IntersectionObserver((entries) => {

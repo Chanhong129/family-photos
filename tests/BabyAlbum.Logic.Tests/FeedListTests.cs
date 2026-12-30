@@ -23,6 +23,8 @@ public class FeedListTests
 
         Assert.False(FeedList.CanShow(loaded: true, hasMore: true));
         Assert.True(FeedList.CanShow(loaded: true, hasMore: false));
+        Assert.True(FeedList.CanShowPartial(loaded: true, visibleGroups: 1));
+        Assert.False(FeedList.CanShowPartial(loaded: true, visibleGroups: 0));
 
         var full = PhotoGroups.Arrange(members, names, dates, times, batches);
         Assert.Equal(new[] { 2, 1 }, full[1]);

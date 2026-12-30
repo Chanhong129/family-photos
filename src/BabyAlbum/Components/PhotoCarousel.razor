@@ -4,12 +4,28 @@
 <div class="strip @Class" @ref="_root"
      @onpointerdown="Down" @onpointermove="Move" @onpointerup="Up" @onpointercancel="Up">
     <div class="strip-track" style="@TrackStyle">
-        @foreach (var photo in Photos)
+        @for (var i = 0; i < Photos.Count; i++)
         {
+            var photo = Photos[i];
+            var slide = i;
+            var loadDisplay = FeedWindow.ShouldLoadDisplay(LoadDisplay, slide, SafeIndex);
+            var showThumb = slide == SafeIndex;
             <div class="strip-slide">
                 <div class="photo-frame pinch-photo">
-                    <AuthImage PhotoId="@photo.Id" Variant="@Variant" Alt="" Class="photo-bg" />
-                    <AuthImage PhotoId="@photo.Id" Variant="@Variant" Alt="@Alt(photo)" Class="photo-fg" />
+                    @if (loadDisplay)
+                    {
+                        <AuthImage PhotoId="@photo.Id" Variant="@Variant" PreviewVariant="thumb" Alt="" Class="photo-bg" />
+                        <AuthImage PhotoId="@photo.Id" Variant="@Variant" PreviewVariant="thumb" Alt="@Alt(photo)" Class="photo-fg" />
+                    }
+                    else if (showThumb)
+                    {
+                        <AuthImage PhotoId="@photo.Id" Variant="thumb" Alt="" Class="photo-bg" />
+                        <AuthImage PhotoId="@photo.Id" Variant="thumb" Alt="@Alt(photo)" Class="photo-fg" />
+                    }
+                    else
+                    {
+                        <span class="ph ph-wait photo-bg" aria-hidden="true"></span>
+                    }
                 </div>
             </div>
         }
@@ -39,6 +55,7 @@
     [Parameter] public bool Heart { get; set; }
     [Parameter] public string Variant { get; set; } = "display";
     [Parameter] public string? Class { get; set; }
+    [Parameter] public bool LoadDisplay { get; set; } = true;
 
     private ElementReference _root;
     private long _pid = -1;

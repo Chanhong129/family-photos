@@ -17,6 +17,7 @@ else
 @code {
     [Parameter] public string? PhotoId { get; set; }
     [Parameter] public string Variant { get; set; } = "thumb";
+    [Parameter] public string? PreviewVariant { get; set; }
     [Parameter] public string Alt { get; set; } = "";
     [Parameter] public string? Class { get; set; }
     [Parameter] public bool Background { get; set; }
@@ -25,33 +26,93 @@ else
 
     private string? _url;
     private bool _failed;
+    private bool _sharp;
     private string? _loadedKey;
     private int _seq;
 
     protected override async Task OnParametersSetAsync()
     {
-        var key = $"{PhotoId}:{Variant}:{Cache.Stamp(PhotoId)}";
+        var key = $"{PhotoId}:{Variant}:{PreviewVariant}:{Cache.Stamp(PhotoId)}";
         if (key == _loadedKey) return;
         _loadedKey = key;
-        _url = null;
         _failed = false;
+        _sharp = false;
         if (string.IsNullOrEmpty(PhotoId))
         {
+            _url = null;
             _failed = true;
             return;
         }
+
         var seq = ++_seq;
+        if (!string.IsNullOrEmpty(PreviewVariant) && !string.Equals(PreviewVariant, Variant, StringComparison.Ordinal))
+        {
+            if (Cache.TryGetUrl(PhotoId, Variant, out var ready))
+            {
+                _url = ready;
+                _sharp = true;
+                return;
+            }
+            if (Cache.TryGetUrl(PhotoId, PreviewVariant, out var preview))
+                _url = preview;
+            else
+                _url = null;
+
+            _ = LoadPreviewAsync(PhotoId, PreviewVariant, seq);
+            await LoadSharpAsync(PhotoId, Variant, seq);
+            return;
+        }
+
+        _url = null;
         try
         {
             var url = await Cache.GetUrlAsync(PhotoId, Variant);
             if (seq != _seq) return;
             _url = url;
+            _sharp = url is not null;
             _failed = url is null;
         }
         catch (ApiException)
         {
             if (seq != _seq) return;
             _failed = true;
+        }
+    }
+
+    private async Task LoadPreviewAsync(string photoId, string variant, int seq)
+    {
+        try
+        {
+            var url = await Cache.GetUrlAsync(photoId, variant);
+            if (seq != _seq || _sharp || url is null) return;
+            _url = url;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (ApiException)
+        {
+            // 미리보기가 없어도 표시용 사진을 기다립니다.
+        }
+    }
+
+    private async Task LoadSharpAsync(string photoId, string variant, int seq)
+    {
+        try
+        {
+            var url = await Cache.GetUrlAsync(photoId, variant);
+            if (seq != _seq) return;
+            if (url is null)
+            {
+                if (_url is null) _failed = true;
+                return;
+            }
+            _url = url;
+            _sharp = true;
+            _failed = false;
+        }
+        catch (ApiException)
+        {
+            if (seq != _seq) return;
+            if (_url is null) _failed = true;
         }
     }
 

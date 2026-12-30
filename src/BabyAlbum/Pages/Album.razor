@@ -4,6 +4,8 @@
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @inject BrowseState Browse
+@inject AlbumLibrary Library
+@inject ImageCache Images
 
 <PageTitle>앨범</PageTitle>
 
@@ -256,6 +258,23 @@
         return cover < 0 ? null : ordered[cover].Id;
     }
 
+    private async Task PrefetchDayAsync(string iso)
+    {
+        try
+        {
+            await Library.LoadDateAsync(iso);
+            foreach (var photo in Library.PhotosOnDate(iso))
+            {
+                _ = Images.PrefetchAsync(photo.Id, "thumb");
+                _ = Images.PrefetchAsync(photo.Id, "display");
+            }
+        }
+        catch (ApiException)
+        {
+            // 피드를 열 때 다시 받습니다.
+        }
+    }
+
     private void OpenDay(string iso, CalendarDayDto? info)
     {
         if (_suppressClick)
@@ -268,6 +287,7 @@
         {
             case CalendarTap.Result.Select:
                 Browse.SelectDay(iso);
+                _ = PrefetchDayAsync(iso);
                 return;
             case CalendarTap.Result.Stay:
                 return;

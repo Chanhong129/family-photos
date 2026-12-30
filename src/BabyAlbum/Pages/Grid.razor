@@ -99,8 +99,10 @@
     {
         try
         {
-            if (!Library.Loaded || (Library.Items.Count < 40 && Library.HasMore))
+            if (!Library.Loaded || !Library.PrefixStarted || (Library.Items.Count < 40 && Library.HasMore))
                 await Library.LoadMoreAsync(40);
+            if (Library.PrefixStarted && Library.HasMore && Library.FeedGroups().Count != Library.Groups().Count)
+                await Library.LoadAllAsync();
             _error = null;
         }
         catch (ApiException ex)
