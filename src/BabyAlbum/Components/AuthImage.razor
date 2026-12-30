@@ -21,6 +21,7 @@ else
     [Parameter] public string Alt { get; set; } = "";
     [Parameter] public string? Class { get; set; }
     [Parameter] public bool Background { get; set; }
+    [Parameter] public bool Load { get; set; } = true;
 
     private string BackgroundStyle => string.IsNullOrEmpty(_url) ? "" : "background-image:url('" + _url.Replace("'", "%27", StringComparison.Ordinal) + "')";
 
@@ -32,7 +33,7 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
-        var key = $"{PhotoId}:{Variant}:{PreviewVariant}:{Cache.Stamp(PhotoId)}";
+        var key = $"{PhotoId}:{Variant}:{PreviewVariant}:{Load}:{Cache.Stamp(PhotoId)}";
         if (key == _loadedKey) return;
         _loadedKey = key;
         _failed = false;
@@ -58,24 +59,40 @@ else
             else
                 _url = null;
 
+            if (!Load) return;
             _ = LoadPreviewAsync(PhotoId, PreviewVariant, seq);
             await LoadSharpAsync(PhotoId, Variant, seq);
             return;
         }
 
+        if (Cache.TryGetUrl(PhotoId, Variant, out var cached))
+        {
+            _url = cached;
+            _sharp = true;
+            return;
+        }
+
         _url = null;
+        if (!Load) return;
+        _ = FetchAsync(PhotoId, Variant, seq);
+    }
+
+    private async Task FetchAsync(string photoId, string variant, int seq)
+    {
         try
         {
-            var url = await Cache.GetUrlAsync(PhotoId, Variant);
+            var url = await Cache.GetUrlAsync(photoId, variant);
             if (seq != _seq) return;
             _url = url;
             _sharp = url is not null;
             _failed = url is null;
+            await InvokeAsync(StateHasChanged);
         }
         catch (ApiException)
         {
             if (seq != _seq) return;
             _failed = true;
+            await InvokeAsync(StateHasChanged);
         }
     }
 

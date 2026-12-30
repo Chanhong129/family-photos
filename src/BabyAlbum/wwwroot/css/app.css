@@ -577,7 +577,8 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
 .select-bar .btn { min-height: 44px; border-radius: 12px; padding-inline: 0.85rem; }
 .select-bar .btn.danger { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 section.picking { padding-bottom: 4.2rem; }
-.grid img, .grid .ph { width: 100%; height: 100%; object-fit: cover; display: block; }
+.grid img, .grid .ph, .grid .skel { width: 100%; height: 100%; object-fit: cover; display: block; }
+.grid .skel { aspect-ratio: 1; background: var(--bg-2); }
 .stack-count {
   position: absolute; top: 6px; right: 6px; z-index: 1;
   display: inline-flex; align-items: center; gap: 2px;
