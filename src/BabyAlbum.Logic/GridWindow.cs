@@ -1,9 +1,10 @@
 namespace BabyAlbum.Logic;
 
-/// <summary>격자가 어떤 칸의 썸네일을 먼저 받을지 정합니다.</summary>
+/// <summary>격자가 어떤 칸을 보여 주고, 썸네일을 받을지 정합니다.</summary>
 public static class GridWindow
 {
-    public const int FirstScreenCells = 18;
+    public const int FirstScreenCells = 9;
+    public const int NextBatchCells = 12;
 
     /// <summary>화면에 가깝거나, 이미 받아 둔 썸네일이면 바로 보여 줍니다.</summary>
     public static bool ShouldLoadThumb(bool nearScreen, bool alreadyCached) =>
@@ -17,5 +18,14 @@ public static class GridWindow
         var picked = new string[take];
         for (var i = 0; i < take; i++) picked[i] = keys[i];
         return picked;
+    }
+
+    /// <summary>이미 보여 준 칸 뒤에 다음 묶음을 붙입니다.</summary>
+    public static int GrowShown(int shown, int batch, int available)
+    {
+        if (available <= 0) return 0;
+        var current = Math.Clamp(shown, 0, available);
+        var add = Math.Max(0, batch);
+        return Math.Min(available, current + add);
     }
 }

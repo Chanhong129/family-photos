@@ -29,13 +29,37 @@ else
     private bool _failed;
     private bool _sharp;
     private string? _loadedKey;
+    private string? _identity;
     private int _seq;
 
     protected override async Task OnParametersSetAsync()
     {
-        var key = $"{PhotoId}:{Variant}:{PreviewVariant}:{Load}:{Cache.Stamp(PhotoId)}";
+        var identity = $"{PhotoId}:{Variant}:{PreviewVariant}:{Cache.Stamp(PhotoId)}";
+        var key = $"{identity}:{Load}";
+
+        if (!string.IsNullOrEmpty(PhotoId)
+            && string.IsNullOrEmpty(PreviewVariant)
+            && Cache.TryGetUrl(PhotoId, Variant, out var cachedNow))
+        {
+            _identity = identity;
+            _loadedKey = key;
+            _seq++;
+            _url = cachedNow;
+            _sharp = true;
+            _failed = false;
+            return;
+        }
+
+        // 이미 받은 사진은 Load가 잠깐 꺼져도 그대로 둡니다.
+        if (_identity == identity && _url is not null)
+        {
+            _loadedKey = key;
+            return;
+        }
+
         if (key == _loadedKey) return;
         _loadedKey = key;
+        _identity = identity;
         _failed = false;
         _sharp = false;
         if (string.IsNullOrEmpty(PhotoId))
@@ -74,7 +98,7 @@ else
 
         _url = null;
         if (!Load) return;
-        _ = FetchAsync(PhotoId, Variant, seq);
+        await FetchAsync(PhotoId, Variant, seq);
     }
 
     private async Task FetchAsync(string photoId, string variant, int seq)
@@ -82,17 +106,24 @@ else
         try
         {
             var url = await Cache.GetUrlAsync(photoId, variant);
-            if (seq != _seq) return;
+            if (seq != _seq)
+            {
+                if (Cache.TryGetUrl(photoId, variant, out var late))
+                {
+                    _url = late;
+                    _sharp = true;
+                    _failed = false;
+                }
+                return;
+            }
             _url = url;
             _sharp = url is not null;
             _failed = url is null;
-            await InvokeAsync(StateHasChanged);
         }
         catch (ApiException)
         {
             if (seq != _seq) return;
             _failed = true;
-            await InvokeAsync(StateHasChanged);
         }
     }
 

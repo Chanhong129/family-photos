@@ -396,23 +396,39 @@ window.babyAlbum = {
     this._feedIo.disconnect();
     this._feedIo = null;
   },
-  watchGridCells(dotnet) {
-    this.unwatchGridCells();
-    const io = new IntersectionObserver((entries) => {
-      const updates = [];
-      for (const entry of entries) {
-        const key = entry.target.getAttribute("data-grid-key");
-        if (key) updates.push({ key, near: entry.isIntersecting });
-      }
-      if (updates.length) dotnet.invokeMethodAsync("OnCellsNear", updates).catch(() => {});
-    }, { rootMargin: "600px 0px" });
-    document.querySelectorAll("[data-grid-key]").forEach((el) => io.observe(el));
-    this._gridIo = io;
+  pageHeight() {
+    return Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
   },
-  unwatchGridCells() {
-    if (!this._gridIo) return;
-    this._gridIo.disconnect();
-    this._gridIo = null;
+  watchGridMore(dotnet) {
+    if (this._gridMore) {
+      this._gridMore.dotnet = dotnet;
+      return;
+    }
+    const maybeMore = () => {
+      if (!this._gridMoreArmed || !this._gridMore) return;
+      const height = this.pageHeight();
+      if (window.scrollY + window.innerHeight >= height - 280) {
+        this._gridMore.dotnet.invokeMethodAsync("OnVisible").catch(() => {});
+      }
+    };
+    const arm = () => {
+      this._gridMoreArmed = true;
+      maybeMore();
+    };
+    window.addEventListener("scroll", arm, { passive: true });
+    window.addEventListener("touchmove", arm, { passive: true });
+    window.addEventListener("wheel", arm, { passive: true });
+    this._gridMore = { arm, maybeMore, dotnet };
+    this._gridMoreArmed = false;
+  },
+  unwatchGridMore() {
+    const bound = this._gridMore;
+    if (!bound) return;
+    window.removeEventListener("scroll", bound.arm);
+    window.removeEventListener("touchmove", bound.arm);
+    window.removeEventListener("wheel", bound.arm);
+    this._gridMore = null;
+    this._gridMoreArmed = false;
   },
   watchFeedScroll() {
     if (this._feedScrollWatch) return;
