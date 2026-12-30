@@ -170,6 +170,29 @@ window.babyAlbum = {
   boxWidth(el) {
     return el ? el.getBoundingClientRect().width : 0;
   },
+  fitCalendar(viewport, mode) {
+    if (!viewport) return 0;
+    const panes = [...viewport.querySelectorAll(".month-track > .days")];
+    if (panes.length === 0) return 0;
+    const visible = panes.find((el) => el.getAttribute("aria-hidden") !== "true") || panes[1] || panes[0];
+    const height = mode === "swipe"
+      ? Math.max(...panes.map((el) => el.getBoundingClientRect().height))
+      : visible.getBoundingClientRect().height;
+    viewport.style.height = `${height}px`;
+    return height;
+  },
+  watchCalendarFit(viewport) {
+    this.unwatchCalendarFit();
+    if (!viewport) return;
+    const fit = () => this.fitCalendar(viewport, "rest");
+    this._calendarFit = fit;
+    window.addEventListener("resize", fit);
+  },
+  unwatchCalendarFit() {
+    if (!this._calendarFit) return;
+    window.removeEventListener("resize", this._calendarFit);
+    this._calendarFit = null;
+  },
   scrollComments() {
     document.querySelector(".feed-detail .comment-inline")?.scrollIntoView({ block: "nearest" });
   },
