@@ -10,6 +10,10 @@ public static class GridWindow
     public static bool ShouldLoadThumb(bool nearScreen, bool alreadyCached) =>
         nearScreen || alreadyCached;
 
+    /// <summary>첫 페이지 15칸은 화면 아래나 하단 바에 가려져 있어도 바로 받습니다.</summary>
+    public static bool IsFirstScreenIndex(int index) =>
+        index >= 0 && index < FirstScreenCells;
+
     /// <summary>첫 화면에 들어오는 칸만 고릅니다. 스크롤을 되돌릴 때는 보이는 칸을 관찰합니다.</summary>
     public static IReadOnlyList<string> FirstScreenKeys(IReadOnlyList<string> keys, int count = FirstScreenCells)
     {
