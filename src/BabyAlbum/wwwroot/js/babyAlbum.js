@@ -396,6 +396,24 @@ window.babyAlbum = {
     this._feedIo.disconnect();
     this._feedIo = null;
   },
+  watchGridCells(dotnet) {
+    this.unwatchGridCells();
+    const io = new IntersectionObserver((entries) => {
+      const updates = [];
+      for (const entry of entries) {
+        const key = entry.target.getAttribute("data-grid-key");
+        if (key) updates.push({ key, near: entry.isIntersecting });
+      }
+      if (updates.length) dotnet.invokeMethodAsync("OnCellsNear", updates).catch(() => {});
+    }, { rootMargin: "600px 0px" });
+    document.querySelectorAll("[data-grid-key]").forEach((el) => io.observe(el));
+    this._gridIo = io;
+  },
+  unwatchGridCells() {
+    if (!this._gridIo) return;
+    this._gridIo.disconnect();
+    this._gridIo = null;
+  },
   watchFeedScroll() {
     if (this._feedScrollWatch) return;
     this._feedScrollWatch = true;
