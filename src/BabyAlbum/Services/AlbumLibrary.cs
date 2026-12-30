@@ -175,9 +175,19 @@ public sealed class AlbumLibrary
 
     public List<AlbumGroup> Groups() => Arrange(_browse.Album);
 
-    /// <summary>격자는 최신순으로 이어 받은 사진만 보여 줍니다.</summary>
-    public List<AlbumGroup> PrefixGroups() =>
-        Arrange(_browse.Album.Where(item => _prefixIds.Contains(item.Id)).ToList());
+    /// <summary>격자는 최신순으로 이어 받은 사진 중, 날짜가 모두 모인 묶음만 보여 줍니다.</summary>
+    public List<AlbumGroup> PrefixGroups()
+    {
+        var prefix = _browse.Album.Where(item => _prefixIds.Contains(item.Id)).ToList();
+        var groups = Arrange(prefix);
+        var ready = GridWindow.ReadyGroupIndexes(
+            groups.Select(group => group.Items[0].TakenDate).ToList(),
+            _explicitDates,
+            _prefixStarted,
+            _browse.AlbumHasMore,
+            _prefixOldestDate);
+        return ready.Select(index => groups[index]).ToList();
+    }
 
     /// <summary>피드에 그려도 되는, 사진이 모두 모인 날짜의 묶음입니다.</summary>
     public List<AlbumGroup> FeedGroups() =>

@@ -32,4 +32,26 @@ public static class GridWindow
         var add = Math.Max(0, batch);
         return Math.Min(available, current + add);
     }
+
+    /// <summary>
+    /// 격자에 그려도 되는 묶음만 고릅니다.
+    /// 다음 페이지에 같은 날 사진이 더 있을 수 있으면 그 날 묶음은 빼서,
+    /// 이미 보여 준 칸의 대표 사진과 장수가 나중에 바뀌지 않게 합니다.
+    /// </summary>
+    public static IReadOnlyList<int> ReadyGroupIndexes(
+        IReadOnlyList<string> groupDates,
+        IReadOnlyCollection<string> explicitDates,
+        bool prefixStarted,
+        bool prefixHasMore,
+        string? prefixOldestDate)
+    {
+        if (groupDates.Count == 0) return [];
+        var picked = new List<int>(groupDates.Count);
+        for (var i = 0; i < groupDates.Count; i++)
+        {
+            if (FeedWindow.DateIsComplete(groupDates[i], explicitDates, prefixStarted, prefixHasMore, prefixOldestDate))
+                picked.Add(i);
+        }
+        return picked;
+    }
 }
