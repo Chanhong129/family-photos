@@ -5,7 +5,6 @@
 @inject AlbumLibrary Library
 @inject LocalSettings Settings
 @inject PhotoApi Api
-@inject ImageCache Images
 @implements IAsyncDisposable
 
 <PageTitle>앨범</PageTitle>
@@ -32,40 +31,42 @@
     <div class="grid">
         @if (_posts.Count == 0 && (!_ready || _loading) && _error is null)
         {
-            @for (var i = 0; i < 12; i++)
+            @for (var i = 0; i < GridWindow.FirstScreenCells; i++)
             {
                 <span @key="i" class="skel ph-wait" aria-hidden="true"></span>
             }
         }
         else if (_selecting)
         {
-            @foreach (var photo in _photos)
+            @foreach (var photo in VisiblePhotos)
             {
                 var item = photo;
                 var allowed = Settings.CanDelete(item.MemberId, item.UploaderName);
                 var on = _picked.Contains(item.Id);
                 <button @key="item.Id" type="button" class="@(allowed ? null : "locked") @(on ? "on" : null)" data-id="@item.Id" data-grid-key="@item.Id" disabled="@(!allowed)" @onclick="() => Toggle(item)" aria-label="@SelectLabel(item, allowed, on)">
-                    <AuthImage PhotoId="@item.Id" Variant="thumb" Alt="" Load="@ShouldLoad(item.Id, item.Id)" />
+                    <AuthImage PhotoId="@item.Id" Variant="thumb" Alt="" />
                     <span class="pick-mark @(on ? "on" : null)" aria-hidden="true"></span>
                 </button>
             }
         }
         else
         {
-            @foreach (var post in _posts)
+            @foreach (var post in VisiblePosts)
             {
                 var current = post;
                 var cover = Cover(current);
                 <button @key="current.Key" type="button" data-group="@current.Key" data-grid-key="@current.Key" data-count="@current.Items.Count" @onclick="() => Open(current)" aria-label="@Aria(current, cover)">
-                    <AuthImage PhotoId="@cover.Id" Variant="thumb" Alt="" Load="@ShouldLoad(current.Key, cover.Id)" />
+                    <AuthImage PhotoId="@cover.Id" Variant="thumb" Alt="" />
                     <span class="stack-count"><Icon Name="layers" />@current.Items.Count</span>
                 </button>
             }
         }
     </div>
-    @if (_loading && _posts.Count > 0)
+    @if (_loadingMore)
     {
-        <p class="muted center">불러오는 중…</p>
+        <div class="grid-more" aria-hidden="true">
+            <span class="load-ring"></span>
+        </div>
     }
     <div @ref="_sentinel" class="sentinel"></div>
 </section>
@@ -94,18 +95,24 @@
     private readonly List<AlbumGroup> _posts = [];
     private readonly List<PhotoDto> _photos = [];
     private readonly HashSet<string> _picked = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _near = new(StringComparer.Ordinal);
     private bool _selecting;
     private bool _confirm;
     private bool _busy;
     private bool _loading = true;
+    private bool _loadingMore;
     private bool _ready;
-    private bool _watchingCells;
+    private bool _watchingMore;
     private ElementReference _sentinel;
     private DotNetObjectReference<Grid>? _self;
-    private bool _observing;
     private string? _error;
     private int? _scroll;
+    private bool _restoring;
+    private int _shown = GridWindow.FirstScreenCells;
+
+    private IEnumerable<AlbumGroup> VisiblePosts => _posts.Take(_shown);
+    private IEnumerable<PhotoDto> VisiblePhotos => _photos.Take(_shown);
+    private int AvailableCells => _selecting ? _photos.Count : _posts.Count;
+    private bool HasMoreToShow => _shown < AvailableCells || Library.HasMore;
 
     protected override void OnInitialized()
     {
@@ -113,9 +120,8 @@
         if (Library.PrefixStarted)
         {
             Rebuild();
-            MarkFirstScreen();
             _ready = true;
-            _loading = Library.PrefixCount < 40 && Library.HasMore;
+            _loading = false;
         }
         _ = LoadInitial();
     }
@@ -124,8 +130,7 @@
     {
         try
         {
-            if (!Library.PrefixStarted || (Library.PrefixCount < 40 && Library.HasMore))
-                await Library.LoadMoreAsync(40);
+            await EnsureAvailableAsync(GridWindow.FirstScreenCells);
             _error = null;
         }
         catch (ApiException ex)
@@ -135,79 +140,101 @@
         await InvokeAsync(() =>
         {
             Rebuild();
-            MarkFirstScreen();
+            _shown = AvailableCells == 0 ? GridWindow.FirstScreenCells : Math.Min(GridWindow.FirstScreenCells, AvailableCells);
             _ready = true;
             _loading = false;
-            StateHasChanged();
         });
-        _ = FillVisibleAsync();
+        if (_scroll is int y && y > 40)
+        {
+            _restoring = true;
+            await RestoreShownAsync(y);
+            _restoring = false;
+        }
+        await InvokeAsync(StateHasChanged);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await JS.InvokeVoidAsync("babyAlbum.trackScroll");
-        if (_scroll is int y)
+        if (_scroll is int y && _ready && !_loading && !_restoring)
         {
             _scroll = null;
             await JS.InvokeVoidAsync("babyAlbum.scrollToY", y);
         }
-        await WatchCellsAsync();
-        if (_observing || !Library.HasMore) return;
-        _self ??= DotNetObjectReference.Create(this);
-        await JS.InvokeVoidAsync("babyAlbum.observeSentinel", _sentinel, _self);
-        _observing = true;
+        await WatchMoreAsync();
     }
 
     [JSInvokable]
     public Task OnVisible() => LoadMore();
 
-    [JSInvokable]
-    public Task OnCellsNear(CellNearUpdate[] updates)
-    {
-        var changed = false;
-        foreach (var update in updates)
-        {
-            if (string.IsNullOrEmpty(update.Key)) continue;
-            if (update.Near) changed |= _near.Add(update.Key);
-            else changed |= _near.Remove(update.Key);
-        }
-        if (changed) StateHasChanged();
-        return Task.CompletedTask;
-    }
-
     private async Task LoadMore()
     {
-        if (_loading || Library.Loading || !Library.HasMore) return;
-        _loading = true;
+        if (_loading || _loadingMore || !HasMoreToShow) return;
+        _loadingMore = true;
+        await InvokeAsync(StateHasChanged);
         try
         {
-            await Library.LoadMoreAsync(40);
+            var target = _shown + GridWindow.NextBatchCells;
+            await EnsureAvailableAsync(target);
             _error = null;
+            Rebuild();
+            _shown = Math.Min(target, AvailableCells);
         }
         catch (ApiException ex)
         {
             _error = ex.Message;
         }
+        finally
+        {
+            _loadingMore = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task EnsureAvailableAsync(int needed)
+    {
+        for (var guard = 0; guard < 20 && AvailableAfterRebuild() < needed && Library.HasMore; guard++)
+        {
+            var before = Library.PrefixCount;
+            await Library.LoadMoreAsync(GridWindow.NextBatchCells);
+            Rebuild();
+            if (Library.PrefixCount == before) break;
+        }
+    }
+
+    private int AvailableAfterRebuild()
+    {
         Rebuild();
-        _loading = false;
-        await InvokeAsync(StateHasChanged);
-        await WatchCellsAsync();
+        return AvailableCells;
     }
 
-    private async Task FillVisibleAsync()
+    private async Task RestoreShownAsync(int y)
     {
-        for (var guard = 0; guard < 8 && Library.HasMore && _posts.Count < GridWindow.FirstScreenCells; guard++)
+        for (var guard = 0; guard < 20 && HasMoreToShow; guard++)
+        {
             await LoadMore();
+            await InvokeAsync(StateHasChanged);
+            var height = await JS.InvokeAsync<double>("babyAlbum.pageHeight");
+            if (height >= y + 700) break;
+        }
     }
 
-    private async Task WatchCellsAsync()
+    private async Task WatchMoreAsync()
     {
-        if (_posts.Count == 0 && _photos.Count == 0) return;
+        if (!_ready || _posts.Count == 0) return;
         _self ??= DotNetObjectReference.Create(this);
         try
         {
-            await JS.InvokeVoidAsync("babyAlbum.watchGridCells", _self);
-            _watchingCells = true;
+            if (HasMoreToShow)
+            {
+                await JS.InvokeVoidAsync("babyAlbum.watchGridMore", _self);
+                _watchingMore = true;
+            }
+            else if (_watchingMore)
+            {
+                await JS.InvokeVoidAsync("babyAlbum.unwatchGridMore");
+                _watchingMore = false;
+            }
         }
         catch (JSException) { }
     }
@@ -222,28 +249,12 @@
         _picked.RemoveWhere(id => _photos.All(photo => photo.Id != id) || !Settings.CanDelete(Owner(id)?.MemberId, Owner(id)?.UploaderName));
     }
 
-    private void MarkFirstScreen()
-    {
-        if (Browse.GridScroll > 40) return;
-        var keys = _selecting
-            ? _photos.Select(photo => photo.Id).ToList()
-            : _posts.Select(post => post.Key).ToList();
-        foreach (var key in GridWindow.FirstScreenKeys(keys))
-            _near.Add(key);
-    }
-
-    private bool ShouldLoad(string cellKey, string photoId)
-    {
-        var cached = Images.TryGetUrl(photoId, "thumb", out _);
-        return GridWindow.ShouldLoadThumb(_near.Contains(cellKey), cached);
-    }
-
     private PhotoDto? Owner(string id) => _photos.FirstOrDefault(photo => photo.Id == id);
 
     private void BeginSelect()
     {
         _selecting = true;
-        MarkFirstScreen();
+        _shown = Math.Min(Math.Max(_shown, GridWindow.FirstScreenCells), Math.Max(_photos.Count, GridWindow.FirstScreenCells));
     }
 
     private void CancelSelect()
@@ -317,16 +328,9 @@
         try
         {
             Browse.GridScroll = (int)Math.Round(await JS.InvokeAsync<double>("babyAlbum.storedScroll", "grid"));
-            await JS.InvokeVoidAsync("babyAlbum.unobserve", _sentinel);
-            if (_watchingCells) await JS.InvokeVoidAsync("babyAlbum.unwatchGridCells");
+            if (_watchingMore) await JS.InvokeVoidAsync("babyAlbum.unwatchGridMore");
         }
         catch (Exception ex) when (ex is JSDisconnectedException or JSException) { }
         _self?.Dispose();
-    }
-
-    public sealed class CellNearUpdate
-    {
-        public string Key { get; set; } = "";
-        public bool Near { get; set; }
     }
 }
