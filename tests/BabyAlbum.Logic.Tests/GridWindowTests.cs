@@ -14,6 +14,17 @@ public class GridWindowTests
     }
 
     [Fact]
+    public void FirstPageCellsAlwaysLoadEvenWhenOffScreen()
+    {
+        Assert.True(GridWindow.IsFirstScreenIndex(0));
+        Assert.True(GridWindow.IsFirstScreenIndex(12));
+        Assert.True(GridWindow.IsFirstScreenIndex(13));
+        Assert.True(GridWindow.IsFirstScreenIndex(14));
+        Assert.False(GridWindow.IsFirstScreenIndex(15));
+        Assert.False(GridWindow.IsFirstScreenIndex(-1));
+    }
+
+    [Fact]
     public void FirstScreenKeepsTheNewestCellsOnly()
     {
         var keys = Enumerable.Range(1, 40).Select(i => $"g{i}").ToList();

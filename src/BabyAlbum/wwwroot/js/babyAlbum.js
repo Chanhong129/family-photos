@@ -399,6 +399,26 @@ window.babyAlbum = {
   pageHeight() {
     return Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
   },
+  watchGridCells(dotnet) {
+    this.unwatchGridCells();
+    // 한 화면 높이만큼 미리 받아, 하단 바 바로 아래 칸도 스크롤 전에 채워지게 합니다.
+    const margin = Math.max(window.innerHeight || 0, 720);
+    const io = new IntersectionObserver((entries) => {
+      const updates = [];
+      for (const entry of entries) {
+        const key = entry.target.getAttribute("data-grid-key");
+        if (key) updates.push({ key, near: entry.isIntersecting });
+      }
+      if (updates.length) dotnet.invokeMethodAsync("OnCellsNear", updates).catch(() => {});
+    }, { rootMargin: margin + "px 0px" });
+    document.querySelectorAll("[data-grid-key]").forEach((el) => io.observe(el));
+    this._gridIo = io;
+  },
+  unwatchGridCells() {
+    if (!this._gridIo) return;
+    this._gridIo.disconnect();
+    this._gridIo = null;
+  },
   watchGridMore(dotnet) {
     if (this._gridMore) {
       this._gridMore.dotnet = dotnet;
