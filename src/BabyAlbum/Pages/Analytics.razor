@@ -103,14 +103,14 @@
     }
     else
     {
-        @foreach (var member in _data.Audience)
+        @foreach (var member in FamilyMembers)
         {
             <article class="analytics-row family-row">
                 @{ var memberMark = Avatars.Resolve(member.Name); }
                 <UploaderMark Icon="@memberMark.Icon" Color="@memberMark.Color" />
                 <span class="analytics-copy">
                     <strong>@member.Name</strong>
-                    <em>최근 접속 @When(member.LastSeenAt)</em>
+                    <em>최근 접속 @LastSeen(member.LastSeenAt)</em>
                     <em>조회 @member.Views · 좋아요 @member.Likes · 댓글 @member.Comments · 올림 @member.Uploads</em>
                 </span>
             </article>
@@ -145,6 +145,9 @@
         "recent" => (_data?.TopContent ?? []).OrderByDescending(item => item.LatestActivityAt ?? ""),
         _ => (_data?.TopContent ?? []).OrderByDescending(item => item.Views).ThenByDescending(item => item.Likes),
     };
+
+    private IEnumerable<AnalyticsMemberDto> FamilyMembers =>
+        AnalyticsText.ByRecentAccess(_data?.Audience ?? [], member => member.LastSeenAt);
 
     protected override async Task OnInitializedAsync()
     {
@@ -312,6 +315,9 @@
 
     private static string When(string? iso) =>
         DateTimeOffset.TryParse(iso, out var at) ? AnalyticsText.Relative(at, DateTimeOffset.UtcNow) : "";
+
+    private static string LastSeen(string? iso) =>
+        DateTimeOffset.TryParse(iso, out var at) ? AnalyticsText.Relative(at, DateTimeOffset.UtcNow) : "기록 없음";
 
     private sealed class ChartBox
     {

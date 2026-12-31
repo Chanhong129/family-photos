@@ -35,4 +35,22 @@ public static class AnalyticsText
 
     public static string KoreaDate(DateTimeOffset at) =>
         at.ToOffset(TimeSpan.FromHours(9)).ToString("yyyy-MM-dd");
+
+    /// <summary>
+    /// 최근 접속이 있는 구성원을 먼저, 시각이 없거나 읽을 수 없으면 뒤로 둡니다.
+    /// 같은 시각이면 들어온 순서를 유지합니다.
+    /// </summary>
+    public static IReadOnlyList<T> ByRecentAccess<T>(IEnumerable<T> items, Func<T, string?> lastSeenAt)
+    {
+        return items
+            .Select((item, index) => (item, index, seen: LastSeenTicks(lastSeenAt(item))))
+            .OrderBy(row => row.seen is null)
+            .ThenByDescending(row => row.seen ?? 0)
+            .ThenBy(row => row.index)
+            .Select(row => row.item)
+            .ToList();
+    }
+
+    public static long? LastSeenTicks(string? iso) =>
+        DateTimeOffset.TryParse(iso, out var at) ? at.UtcTicks : null;
 }

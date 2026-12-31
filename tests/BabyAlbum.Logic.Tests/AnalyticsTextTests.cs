@@ -34,4 +34,22 @@ public class AnalyticsTextTests
         var lateUtc = new DateTimeOffset(2026, 12, 20, 16, 30, 0, TimeSpan.Zero);
         Assert.Equal("2026-12-21", AnalyticsText.KoreaDate(lateUtc));
     }
+
+    [Fact]
+    public void FamilyListPutsTheMostRecentAccessFirst()
+    {
+        var members = new (string Name, string? LastSeen)[]
+        {
+            ("할머니", "2026-12-20T01:00:00.000Z"),
+            ("이솔맘", "2026-12-31T10:00:00.000Z"),
+            ("이솔파파", null),
+            ("고모", "2026-12-31T10:00:00.000Z"),
+            ("삼촌", ""),
+            ("이모", "not-a-time"),
+        };
+
+        var ordered = AnalyticsText.ByRecentAccess(members, row => row.LastSeen);
+
+        Assert.Equal(["이솔맘", "고모", "할머니", "이솔파파", "삼촌", "이모"], ordered.Select(row => row.Name));
+    }
 }
