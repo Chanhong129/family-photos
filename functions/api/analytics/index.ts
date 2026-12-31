@@ -209,7 +209,10 @@ export const onRequestGet = api(async ({ request, env }) => {
           + (SELECT COUNT(*) FROM milestone_comments c WHERE c.member_id = m.id AND ${inRange("c.created_at", start, end)}) AS comments,
         (SELECT COUNT(*) FROM photos p WHERE p.member_id = m.id AND p.status = 'ready' AND ${inRange("p.uploaded_at", start, end)}) AS uploads
      FROM members m
-     ORDER BY m.name`,
+     ORDER BY
+       CASE WHEN m.last_seen_at IS NULL OR trim(m.last_seen_at) = '' THEN 1 ELSE 0 END,
+       m.last_seen_at DESC,
+       m.name`,
   ).all<{
     id: string;
     name: string;

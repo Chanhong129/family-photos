@@ -134,6 +134,33 @@ public sealed class MemberList
     public List<MemberInfo> Items { get; set; } = [];
 }
 
+public sealed class DeviceInfo
+{
+    public string Id { get; set; } = "";
+    public string MemberId { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string FirstSeenAt { get; set; } = "";
+    public string LastSeenAt { get; set; } = "";
+    public int MovableRecords { get; set; }
+    public bool Self { get; set; }
+}
+
+public sealed class DeviceList
+{
+    public List<DeviceInfo> Items { get; set; } = [];
+}
+
+public sealed class DeviceRenameResult
+{
+    public bool Ok { get; set; }
+    public string DeviceId { get; set; } = "";
+    public MemberRef From { get; set; } = new();
+    public MemberRef Member { get; set; } = new();
+    public bool MovedRecords { get; set; }
+    public bool PastRecordsNeedDeviceId { get; set; }
+}
+
 public sealed class CommentPage
 {
     public List<CommentDto> Items { get; set; } = [];

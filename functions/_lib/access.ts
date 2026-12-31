@@ -1,3 +1,4 @@
+import { describeDevice, requestDeviceId, requestUserAgent } from "./device";
 import { codeIsValidFormat, clip, familyCode, isId, json, timingSafeEqual } from "./http";
 import type { Env } from "./types";
 
@@ -9,6 +10,7 @@ export interface Actor {
   name: string;
   admin: boolean;
   tokenHash: string;
+  deviceId: string | null;
 }
 
 export function adminCode(env: Env): string {
@@ -84,22 +86,46 @@ export async function actorFromRequest(env: Env, request: Request): Promise<Acto
   if (!token) return null;
   const tokenHash = await sha256Hex(token);
   const row = await env.DB.prepare(
-    `SELECT m.id, m.name, s.is_admin, s.token_hash, s.last_seen_at
+    `SELECT m.id, m.name, s.member_id, s.is_admin, s.token_hash, s.last_seen_at, s.device_label
      FROM sessions s
      JOIN members m ON m.id = s.member_id
      WHERE s.token_hash = ? AND s.revoked = 0`,
   )
     .bind(tokenHash)
-    .first<{ id: string; name: string; is_admin: number; token_hash: string; last_seen_at: string }>();
+    .first<{
+      id: string;
+      name: string;
+      member_id: string;
+      is_admin: number;
+      token_hash: string;
+      last_seen_at: string;
+      device_label: string | null;
+    }>();
   if (!row) return null;
+
+  const deviceId = requestDeviceId(request) ?? (row.device_label && isId(row.device_label) ? row.device_label : null);
+  const bound = deviceId ? await rememberDevice(env, request, deviceId, row.member_id, false) : null;
+  const memberId = bound?.memberId ?? row.member_id;
+  let memberName = row.name;
+  if (memberId !== row.member_id) {
+    const member = await env.DB.prepare(`SELECT id, name FROM members WHERE id = ?`).bind(memberId).first<{ id: string; name: string }>();
+    if (member) {
+      memberName = member.name;
+      await env.DB.prepare(`UPDATE sessions SET member_id = ? WHERE token_hash = ?`).bind(member.id, tokenHash).run();
+    }
+  }
+
   if (Date.now() - Date.parse(row.last_seen_at) > 60_000) {
     const now = new Date().toISOString();
     await env.DB.batch([
       env.DB.prepare(`UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?`).bind(now, tokenHash),
-      env.DB.prepare(`UPDATE members SET last_seen_at = ? WHERE id = ?`).bind(now, row.id),
+      env.DB.prepare(`UPDATE members SET last_seen_at = ? WHERE id = ?`).bind(now, memberId),
     ]);
+    if (deviceId) {
+      await env.DB.prepare(`UPDATE devices SET last_seen_at = ? WHERE id = ?`).bind(now, deviceId).run();
+    }
   }
-  return { id: row.id, name: row.name, admin: row.is_admin === 1, tokenHash };
+  return { id: memberId, name: memberName, admin: row.is_admin === 1, tokenHash, deviceId };
 }
 
 export async function requireActor(env: Env, request: Request): Promise<Actor | Response> {
@@ -127,7 +153,7 @@ export async function requireOwner(
   return who;
 }
 
-export async function createSession(env: Env, memberId: string, device: string, admin: boolean): Promise<string> {
+export async function createSession(env: Env, memberId: string, device: string, admin: boolean, request?: Request): Promise<string> {
   const token = newToken();
   const tokenHash = await sha256Hex(token);
   const now = new Date().toISOString();
@@ -138,7 +164,54 @@ export async function createSession(env: Env, memberId: string, device: string, 
     .bind(tokenHash, memberId, device, admin ? 1 : 0, now, now)
     .run();
   await env.DB.prepare(`UPDATE members SET last_seen_at = ? WHERE id = ?`).bind(now, memberId).run();
+  if (request && isId(device)) await rememberDevice(env, request, device, memberId, true);
   return token;
+}
+
+/** 로그인하지 않은 기존 세션도 다음 요청에서 기기로 등록합니다. rebind 이면 로그인에서 고른 이름으로 바꿉니다. */
+export async function rememberDevice(
+  env: Env,
+  request: Request,
+  deviceId: string,
+  memberId: string,
+  rebind: boolean,
+): Promise<{ memberId: string } | null> {
+  if (!isId(deviceId)) return null;
+  const now = new Date().toISOString();
+  const ua = requestUserAgent(request);
+  const description = describeDevice(ua);
+  const existing = await env.DB.prepare(`SELECT member_id, user_agent, description, last_seen_at FROM devices WHERE id = ?`)
+    .bind(deviceId)
+    .first<{ member_id: string; user_agent: string | null; description: string; last_seen_at: string }>();
+  if (!existing) {
+    await env.DB.prepare(
+      `INSERT INTO devices (id, member_id, user_agent, description, first_seen_at, last_seen_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(deviceId, memberId, ua || null, description, now, now)
+      .run();
+    return { memberId };
+  }
+  const nextMember = rebind ? memberId : existing.member_id;
+  const uaChanged = !!ua && ua !== (existing.user_agent ?? "");
+  const stale = !Number.isFinite(Date.parse(existing.last_seen_at)) || Date.now() - Date.parse(existing.last_seen_at) > 60_000;
+  if (rebind || uaChanged || stale) {
+    await env.DB.prepare(
+      `UPDATE devices SET member_id = ?, user_agent = ?, description = ?, last_seen_at = ? WHERE id = ?`,
+    )
+      .bind(nextMember, ua || existing.user_agent, ua ? description : existing.description, stale || rebind ? now : existing.last_seen_at, deviceId)
+      .run();
+  }
+  return { memberId: nextMember };
+}
+
+export async function refreshMemberLastSeen(env: Env, memberId: string): Promise<void> {
+  const row = await env.DB.prepare(`SELECT MAX(last_seen_at) AS at FROM devices WHERE member_id = ?`)
+    .bind(memberId)
+    .first<{ at: string | null }>();
+  if (row?.at) {
+    await env.DB.prepare(`UPDATE members SET last_seen_at = ? WHERE id = ?`).bind(row.at, memberId).run();
+  }
 }
 
 export async function revokeToken(env: Env, token: string): Promise<void> {

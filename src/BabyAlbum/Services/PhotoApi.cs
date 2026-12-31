@@ -149,6 +149,8 @@ public sealed class PhotoApi
         var response = await _http.GetAsync("api/auth/session");
         var state = await ReadAsync<SessionState>(response);
         _settings.ApplySession(state);
+        try { await _js.InvokeVoidAsync("babyAlbum.saveName", state.Member.Name); }
+        catch (JSException) { }
         return state;
     }
 
@@ -194,6 +196,18 @@ public sealed class PhotoApi
     {
         var response = await _http.DeleteAsync($"api/admin/members/{id}/sessions");
         if (!response.IsSuccessStatusCode) throw new ApiException(await ErrorMessage(response) ?? "세션을 끊지 못했어요.");
+    }
+
+    public async Task<DeviceList> ListDevicesAsync()
+    {
+        var response = await _http.GetAsync("api/admin/devices");
+        return await ReadAsync<DeviceList>(response);
+    }
+
+    public async Task<DeviceRenameResult> RenameDeviceAsync(string id, string name, bool moveRecords)
+    {
+        var response = await _http.PatchAsJsonAsync($"api/admin/devices/{id}", new { name, moveRecords });
+        return await ReadAsync<DeviceRenameResult>(response);
     }
 
     public async Task<StorageInfo> GetStorageAsync()

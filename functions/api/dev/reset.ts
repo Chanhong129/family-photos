@@ -16,7 +16,11 @@ export const onRequestPost = api(async ({ env }) => {
     env.DB.prepare(`DELETE FROM photos`),
     env.DB.prepare(`DELETE FROM growth_entries`),
     env.DB.prepare(`DELETE FROM milestones`),
+    env.DB.prepare(`DELETE FROM photo_views`),
+    env.DB.prepare(`DELETE FROM milestone_comments`),
+    env.DB.prepare(`DELETE FROM milestone_likes`),
     env.DB.prepare(`DELETE FROM sessions`),
+    env.DB.prepare(`DELETE FROM devices`),
     env.DB.prepare(`DELETE FROM code_attempts`),
     env.DB.prepare(`DELETE FROM members`),
   ]);
