@@ -85,8 +85,8 @@ export const onRequestPost = api(async ({ request, env }) => {
   await env.DB.prepare(
     `INSERT INTO photos (
        id, media_kind, status, uploader_name, uploaded_at, taken_at, taken_date, memo,
-       width, height, display_content_type, thumb_content_type, original_content_type, batch_id, member_id
-     ) VALUES (?, 'photo', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       width, height, display_content_type, thumb_content_type, original_content_type, batch_id, member_id, device_id
+     ) VALUES (?, 'photo', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id,
@@ -102,6 +102,7 @@ export const onRequestPost = api(async ({ request, env }) => {
       originalType,
       batchId,
       who.id,
+      who.deviceId,
     )
     .run();
 

@@ -14,8 +14,8 @@ export const onRequestPost = api(async ({ params, request, env }) => {
   if (existing) {
     await env.DB.prepare(`DELETE FROM milestone_likes WHERE milestone_id = ? AND liker_name = ?`).bind(id, who.name).run();
   } else {
-    await env.DB.prepare(`INSERT INTO milestone_likes (milestone_id, liker_name, member_id, created_at) VALUES (?, ?, ?, ?)`)
-      .bind(id, who.name, who.id, new Date().toISOString())
+    await env.DB.prepare(`INSERT INTO milestone_likes (milestone_id, liker_name, member_id, created_at, device_id) VALUES (?, ?, ?, ?, ?)`)
+      .bind(id, who.name, who.id, new Date().toISOString(), who.deviceId)
       .run();
   }
   const count = await env.DB.prepare(`SELECT COUNT(*) AS n FROM milestone_likes WHERE milestone_id = ?`).bind(id).first<{ n: number }>();

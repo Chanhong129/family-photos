@@ -24,9 +24,9 @@ export const onRequestPost = api(async ({ params, request, env }) => {
   }
 
   await env.DB.prepare(
-    `INSERT INTO photo_views (id, photo_id, viewer_name, member_id, viewed_at) VALUES (?, ?, ?, ?, ?)`,
+    `INSERT INTO photo_views (id, photo_id, viewer_name, member_id, viewed_at, device_id) VALUES (?, ?, ?, ?, ?, ?)`,
   )
-    .bind(crypto.randomUUID(), id, who.name, who.id, new Date().toISOString())
+    .bind(crypto.randomUUID(), id, who.name, who.id, new Date().toISOString(), who.deviceId)
     .run();
   return json({ counted: true });
 });

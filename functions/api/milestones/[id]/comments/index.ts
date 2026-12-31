@@ -34,9 +34,9 @@ export const onRequestPost = api(async ({ params, request, env }) => {
   const commentId = crypto.randomUUID();
   const now = new Date().toISOString();
   await env.DB.prepare(
-    `INSERT INTO milestone_comments (id, milestone_id, author_name, member_id, body, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO milestone_comments (id, milestone_id, author_name, member_id, body, created_at, device_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
   )
-    .bind(commentId, id, who.name, who.id, text, now)
+    .bind(commentId, id, who.name, who.id, text, now, who.deviceId)
     .run();
   return json({ id: commentId, authorName: who.name, body: text, createdAt: now, memberId: who.id }, 201);
 });

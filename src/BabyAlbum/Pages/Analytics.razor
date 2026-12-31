@@ -115,6 +115,57 @@
                 </span>
             </article>
         }
+        @if (Settings.IsAdmin)
+        {
+            <div class="analytics-head">
+                <h2>기기</h2>
+            </div>
+            <p class="hint">같은 이름을 쓰는 기기가 여러 대면 여기에서 보입니다. 이름을 바꾸면 그 기기는 다음부터 새 이름으로 움직여요.</p>
+            <p class="hint">예전 사진·댓글·좋아요·조회는 이름만 남아 어느 기기인지 알 수 없습니다. 이번 버전 이후에 남은 기록만 기기 번호가 있어 함께 옮길 수 있어요.</p>
+            @if (_deviceError is not null) { <p class="error">@_deviceError</p> }
+            @if (_deviceNote is not null) { <p class="note">@_deviceNote</p> }
+            @if (_devices is null)
+            {
+                <p class="hint">기기를 불러오는 중이에요.</p>
+            }
+            else if (_devices.Count == 0)
+            {
+                <p class="hint">아직 등록된 기기가 없어요. 가족이 다시 접속하면 여기에 나타납니다.</p>
+            }
+            else
+            {
+                @foreach (var group in DeviceGroups)
+                {
+                    <h3 class="device-group">@group.Key · @group.Count()대</h3>
+                    @foreach (var device in group)
+                    {
+                        <article class="device-card">
+                            <strong>@device.Description @(device.Self ? "· 이 기기" : "")</strong>
+                            <em>@device.Name</em>
+                            <em>처음 @LastSeen(device.FirstSeenAt) · 최근 접속 @LastSeen(device.LastSeenAt)</em>
+                            <em>옮길 수 있는 기록 @device.MovableRecords</em>
+                            @if (_editDeviceId == device.Id)
+                            {
+                                <label>이 기기가 쓸 이름</label>
+                                <input @bind="_editDeviceName" maxlength="40" />
+                                <label class="device-move">
+                                    <input type="checkbox" @bind="_moveDeviceRecords" />
+                                    이 기기가 남긴 기록도 새 이름으로 옮기기
+                                </label>
+                                <div class="device-actions">
+                                    <button type="button" class="btn primary" @onclick="SaveDeviceName" disabled="@_deviceBusy">이름 저장</button>
+                                    <button type="button" class="btn" @onclick="CancelDeviceEdit" disabled="@_deviceBusy">취소</button>
+                                </div>
+                            }
+                            else
+                            {
+                                <button type="button" class="text-btn" @onclick="() => BeginDeviceEdit(device)">이 기기 이름 바꾸기</button>
+                            }
+                        </article>
+                    }
+                }
+            }
+        }
     }
 </section>
 
@@ -134,6 +185,19 @@
     private ElementReference _chart;
     private bool _scrubbing;
     private bool _detailWasOpen;
+    private List<DeviceInfo>? _devices;
+    private string? _deviceError;
+    private string? _deviceNote;
+    private string? _editDeviceId;
+    private string _editDeviceName = "";
+    private bool _moveDeviceRecords;
+    private bool _deviceBusy;
+
+    private IEnumerable<IGrouping<string, DeviceInfo>> DeviceGroups =>
+        (_devices ?? [])
+            .GroupBy(device => device.Name)
+            .OrderBy(group => group.Min(device => AnalyticsText.LastSeenTicks(device.LastSeenAt) is null))
+            .ThenByDescending(group => group.Max(device => AnalyticsText.LastSeenTicks(device.LastSeenAt) ?? 0));
 
     private IEnumerable<AnalyticsActivityDto> FilteredActivity =>
         (_data?.Activity ?? []).Where(item => _kind == "all" || item.Kind == _kind);
@@ -183,6 +247,65 @@
         _error = null;
         try { _data = await Api.GetAnalyticsAsync(_range, _seen); }
         catch (Exception ex) { _error = ex.Message; }
+        await LoadDevices();
+    }
+
+    private async Task LoadDevices()
+    {
+        if (!Settings.IsAdmin)
+        {
+            _devices = null;
+            return;
+        }
+        try
+        {
+            var page = await Api.ListDevicesAsync();
+            _devices = page.Items;
+            _deviceError = null;
+        }
+        catch (Exception ex) { _deviceError = ex.Message; }
+    }
+
+    private void BeginDeviceEdit(DeviceInfo device)
+    {
+        _editDeviceId = device.Id;
+        _editDeviceName = device.Name;
+        _moveDeviceRecords = false;
+        _deviceNote = null;
+        _deviceError = null;
+    }
+
+    private void CancelDeviceEdit()
+    {
+        _editDeviceId = null;
+        _editDeviceName = "";
+        _moveDeviceRecords = false;
+    }
+
+    private async Task SaveDeviceName()
+    {
+        if (_editDeviceId is null || _deviceBusy) return;
+        var name = _editDeviceName.Trim();
+        if (name.Length == 0)
+        {
+            _deviceError = "이름을 적어 주세요.";
+            return;
+        }
+        _deviceBusy = true;
+        _deviceError = null;
+        try
+        {
+            var result = await Api.RenameDeviceAsync(_editDeviceId, name, _moveDeviceRecords);
+            _deviceNote = result.MovedRecords
+                ? $"{result.From.Name} 기기의 이름을 {result.Member.Name}(으)로 바꾸고, 기기 번호가 있는 기록도 옮겼어요."
+                : $"{result.From.Name} 기기의 이름을 {result.Member.Name}(으)로 바꿨어요. 예전 기록은 이름만 있어서 그대로 둡니다.";
+            CancelDeviceEdit();
+            try { await Api.GetSessionAsync(); }
+            catch (ApiException) { }
+            await Load(_range);
+        }
+        catch (Exception ex) { _deviceError = ex.Message; }
+        finally { _deviceBusy = false; }
     }
 
     private RenderFragment Metric(string label, int value, int? delta, bool wide = false) => __builder =>

@@ -49,9 +49,9 @@ export const onRequestPost = api(async ({ params, request, env }) => {
     memberId: who.id,
   };
   await env.DB.prepare(
-    `INSERT INTO comments (id, photo_id, author_name, body, created_at, member_id) VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO comments (id, photo_id, author_name, body, created_at, member_id, device_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
   )
-    .bind(comment.id, id, who.name, text, comment.createdAt, who.id)
+    .bind(comment.id, id, who.name, text, comment.createdAt, who.id, who.deviceId)
     .run();
   return json(comment, 201);
 });

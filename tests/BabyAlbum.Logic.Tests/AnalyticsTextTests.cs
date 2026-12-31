@@ -52,4 +52,14 @@ public class AnalyticsTextTests
 
         Assert.Equal(["이솔맘", "고모", "할머니", "이솔파파", "삼촌", "이모"], ordered.Select(row => row.Name));
     }
+
+    [Fact]
+    public void DeviceDescriptionUsesOsBrandAndBrowser()
+    {
+        Assert.Equal("Android · Samsung · Chrome", AnalyticsText.DescribeDevice(
+            "Mozilla/5.0 (Linux; Android 14; SM-S911N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"));
+        Assert.Equal("iPhone · Safari", AnalyticsText.DescribeDevice(
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"));
+        Assert.Equal("알 수 없는 기기", AnalyticsText.DescribeDevice(""));
+    }
 }

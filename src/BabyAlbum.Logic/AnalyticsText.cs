@@ -53,4 +53,36 @@ public static class AnalyticsText
 
     public static long? LastSeenTicks(string? iso) =>
         DateTimeOffset.TryParse(iso, out var at) ? at.UtcTicks : null;
+
+    public static string DescribeDevice(string? userAgent)
+    {
+        var ua = userAgent?.Trim() ?? "";
+        if (ua.Length == 0) return "알 수 없는 기기";
+        var os = Contains(ua, "iPhone") ? "iPhone"
+            : Contains(ua, "iPad") ? "iPad"
+            : Contains(ua, "Android") ? "Android"
+            : Contains(ua, "Windows") ? "Windows"
+            : Contains(ua, "Mac OS X") || Contains(ua, "Macintosh") ? "Mac"
+            : Contains(ua, "Linux") ? "Linux"
+            : "기기";
+        string? brand = Contains(ua, "Samsung") || Contains(ua, "SM-") ? "Samsung"
+            : Contains(ua, "Pixel") ? "Pixel"
+            : Contains(ua, "Huawei") || Contains(ua, "HUAWEI") || Contains(ua, "Honor") ? "Huawei"
+            : Contains(ua, "Xiaomi") || Contains(ua, "Redmi") || Contains(ua, "POCO") ? "Xiaomi"
+            : Contains(ua, "OPPO") ? "OPPO"
+            : Contains(ua, "vivo") ? "vivo"
+            : null;
+        var browser = Contains(ua, "Edg/") ? "Edge"
+            : Contains(ua, "SamsungBrowser") ? "Samsung Internet"
+            : Contains(ua, "CriOS") ? "Chrome"
+            : Contains(ua, "FxiOS") ? "Firefox"
+            : Contains(ua, "Chrome/") ? "Chrome"
+            : Contains(ua, "Firefox/") ? "Firefox"
+            : Contains(ua, "Safari/") ? "Safari"
+            : "브라우저";
+        return string.Join(" · ", new[] { os, brand, browser }.Where(part => !string.IsNullOrEmpty(part)));
+    }
+
+    private static bool Contains(string value, string part) =>
+        value.Contains(part, StringComparison.OrdinalIgnoreCase);
 }

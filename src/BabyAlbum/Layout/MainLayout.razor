@@ -188,6 +188,8 @@
         await BindFab();
         if (Settings.Unlocked)
         {
+            try { await Api.GetSessionAsync(); }
+            catch (ApiException) { }
             try
             {
                 var family = await Api.GetFamilyAsync();

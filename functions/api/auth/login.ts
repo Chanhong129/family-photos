@@ -38,7 +38,7 @@ export const onRequestPost = api(async ({ request, env }) => {
     member = { id, name };
   }
   await revokeToken(env, request.headers.get("X-Session-Token") ?? "");
-  const token = await createSession(env, member.id, device, role === "admin");
+  const token = await createSession(env, member.id, device, role === "admin", request);
   return json({
     token,
     member: { id: member.id, name: member.name },
