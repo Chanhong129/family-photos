@@ -48,12 +48,14 @@
     private int _index;
     private bool _left;
     private CancellationTokenSource _cts = new();
+    private bool _disposed;
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
             var page = await Api.ListAsync(null, null, 8, "desc", "uploaded");
+            if (_disposed) return;
             _photos.AddRange(page.Items);
             StateHasChanged();
         }
@@ -61,6 +63,7 @@
         {
             // 사진을 못 불러와도 글자는 남습니다.
         }
+        if (_disposed) return;
         _ = Cycle(_cts.Token);
     }
 
@@ -102,6 +105,7 @@
 
     public void Dispose()
     {
+        _disposed = true;
         _cts.Cancel();
         _cts.Dispose();
     }

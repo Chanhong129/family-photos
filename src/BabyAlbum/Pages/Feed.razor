@@ -83,6 +83,7 @@
     private string? _anchorGroup;
     private string? _openedKey;
     private bool _restoreAnchor;
+    private bool _opened;
     private PhotoDto? _comment;
     private PhotoDto? _editing;
     private List<PhotoDto>? _editingGroup;
@@ -98,9 +99,16 @@
         _ = LoadInitial();
     }
 
+    private async Task ResetAnchorAsync()
+    {
+        try { await JS.InvokeVoidAsync("babyAlbum.resetFeedAnchor"); }
+        catch (JSException) { }
+    }
+
     private async Task LoadInitial()
     {
         _openedKey = GroupQuery ?? DateQuery ?? "";
+        await ResetAnchorAsync();
         try
         {
             await OpenAsync();
@@ -110,6 +118,7 @@
         {
             _error = ex.Message;
         }
+        _opened = true;
         await InvokeAsync(() =>
         {
             Rebuild();
@@ -123,6 +132,7 @@
         var key = GroupQuery ?? DateQuery ?? "";
         if (_openedKey == key) return;
         if (!Library.Loaded && _openedKey is null) return;
+        await ResetAnchorAsync();
         try
         {
             await OpenAsync();
@@ -132,6 +142,7 @@
         {
             _error = ex.Message;
         }
+        _opened = true;
         Rebuild();
         _ = FillRestAsync();
     }
@@ -179,14 +190,15 @@
         _filling = true;
         try
         {
-            for (var wait = 0; wait < 40 && _scrollGroup is not null; wait++)
+            for (var wait = 0; wait < 200 && !FeedAnchor.CanFillRest(_opened, _scrollGroup); wait++)
                 await Task.Delay(25);
+            if (!FeedAnchor.CanFillRest(_opened, _scrollGroup)) return;
             for (var guard = 0; guard < 200 && Library.HasMore; guard++)
             {
                 var cursorBefore = Library.Cursor;
                 var started = Library.PrefixStarted;
                 await Library.LoadMoreAsync(60);
-                try { await JS.InvokeVoidAsync("babyAlbum.holdVisibleGroup"); }
+                try { await JS.InvokeVoidAsync("babyAlbum.holdVisibleGroup", await PinKeyAsync()); }
                 catch (JSException) { }
                 _restoreAnchor = true;
                 await InvokeAsync(() =>
@@ -220,12 +232,12 @@
             if (found)
             {
                 _scrollGroup = null;
-                await JS.InvokeVoidAsync("babyAlbum.holdVisibleGroup");
+                await JS.InvokeVoidAsync("babyAlbum.holdVisibleGroup", _anchorGroup);
             }
         }
         else if (_restoreAnchor)
         {
-            await JS.InvokeVoidAsync("babyAlbum.pinAnchor", null);
+            await JS.InvokeVoidAsync("babyAlbum.pinAnchor", await PinKeyAsync());
             if (!_filling) _restoreAnchor = false;
         }
         else if (_scrollGroup is null && _scroll is int y)
@@ -235,9 +247,19 @@
         }
         await WatchCardsAsync();
         if (_observing || !Library.HasMore) return;
+        if (!FeedAnchor.CanFillRest(_opened, _scrollGroup)) return;
         _self ??= DotNetObjectReference.Create(this);
         await JS.InvokeVoidAsync("babyAlbum.observeSentinel", _sentinel, _self);
         _observing = true;
+        if (_scrollGroup is null) _ = FillRestAsync();
+    }
+
+    private async Task<string?> PinKeyAsync()
+    {
+        var userMoved = false;
+        try { userMoved = await JS.InvokeAsync<bool>("babyAlbum.feedUserMoved"); }
+        catch (JSException) { }
+        return FeedAnchor.PinKey(_anchorGroup, visibleGroup: null, userMoved);
     }
 
     private async Task WatchCardsAsync()
@@ -253,7 +275,7 @@
     }
 
     [JSInvokable]
-    public Task OnVisible() => FillRestAsync();
+    public Task OnVisible() => FeedAnchor.CanFillRest(_opened, _scrollGroup) ? FillRestAsync() : Task.CompletedTask;
 
     [JSInvokable]
     public Task OnCardsNear(CardNearUpdate[] updates)

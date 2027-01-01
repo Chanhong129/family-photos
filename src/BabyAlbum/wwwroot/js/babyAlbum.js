@@ -278,6 +278,15 @@ window.babyAlbum = {
     if (box && typeof box[key] === "number") return box[key];
     return window.scrollY || 0;
   },
+  feedHeaderOffset() {
+    const bar = document.querySelector(".topbar");
+    const sw = document.querySelector(".view-switch");
+    const headerBottom = bar ? bar.getBoundingClientRect().bottom : 0;
+    if (!sw) return headerBottom;
+    const stickyTop = parseFloat(getComputedStyle(sw).top);
+    const top = Number.isFinite(stickyTop) ? stickyTop : headerBottom;
+    return top + sw.getBoundingClientRect().height;
+  },
   scrollToGroup(key) {
     const find = () => {
       const nodes = document.querySelectorAll("[data-group]");
@@ -286,19 +295,12 @@ window.babyAlbum = {
       }
       return null;
     };
+    const gen = (this._scrollGroupGen = (this._scrollGroupGen || 0) + 1);
     const go = () => {
+      if (gen !== this._scrollGroupGen || this._feedUserMoved) return false;
       const el = find();
       if (!el) return false;
-      const bar = document.querySelector(".topbar");
-      const sw = document.querySelector(".view-switch");
-      const headerBottom = bar ? bar.getBoundingClientRect().bottom : 0;
-      let offset = headerBottom;
-      if (sw) {
-        const stickyTop = parseFloat(getComputedStyle(sw).top);
-        const top = Number.isFinite(stickyTop) ? stickyTop : headerBottom;
-        offset = top + sw.getBoundingClientRect().height;
-      }
-      const top = el.getBoundingClientRect().top + window.scrollY - offset;
+      const top = el.getBoundingClientRect().top + window.scrollY - this.feedHeaderOffset();
       window.scrollTo(0, Math.max(0, top));
       return true;
     };
@@ -486,23 +488,52 @@ window.babyAlbum = {
   watchFeedScroll() {
     if (this._feedScrollWatch) return;
     this._feedScrollWatch = true;
-    const stop = () => { this._feedPinning = false; };
+    const stop = () => {
+      this._feedPinning = false;
+      this._feedUserMoved = true;
+    };
     window.addEventListener("wheel", stop, { passive: true });
     window.addEventListener("touchmove", stop, { passive: true });
   },
-  holdVisibleGroup() {
+  feedUserMoved() {
+    return !!this._feedUserMoved;
+  },
+  resetFeedAnchor() {
+    this._scrollGroupGen = (this._scrollGroupGen || 0) + 1;
+    this._feedAnchor = null;
+    this._feedPinning = false;
+    this._feedUserMoved = false;
+  },
+  holdVisibleGroup(preferredKey) {
     this.watchFeedScroll();
+    if (preferredKey && !this._feedUserMoved) {
+      this.anchorGroup(preferredKey);
+      if (this._feedAnchor) {
+        this._feedPinning = true;
+        return;
+      }
+    }
     const cards = [...document.querySelectorAll(".feed-card")];
-    let chosen = null;
-    for (const card of cards) {
-      const rect = card.getBoundingClientRect();
-      if (rect.bottom > 80 && rect.top < window.innerHeight - 40) {
-        chosen = card;
+    const headerLine = this.feedHeaderOffset();
+    const tops = cards.map((card) => card.getBoundingClientRect().top);
+    const bottoms = cards.map((card) => card.getBoundingClientRect().bottom);
+    let chosen = -1;
+    for (let i = 0; i < cards.length; i++) {
+      if (tops[i] <= headerLine && bottoms[i] > headerLine) {
+        chosen = i;
         break;
       }
     }
-    if (!chosen) return;
-    this._feedAnchor = { key: chosen.getAttribute("data-group"), top: chosen.getBoundingClientRect().top };
+    if (chosen < 0) {
+      for (let i = 0; i < cards.length; i++) {
+        if (bottoms[i] > headerLine && tops[i] < window.innerHeight - 40) {
+          chosen = i;
+          break;
+        }
+      }
+    }
+    if (chosen < 0) return;
+    this._feedAnchor = { key: cards[chosen].getAttribute("data-group"), top: tops[chosen] };
     this._feedPinning = true;
   },
   releaseAnchor() {

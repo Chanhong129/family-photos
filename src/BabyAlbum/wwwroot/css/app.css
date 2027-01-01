@@ -488,7 +488,8 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
 .days.dim { opacity: 0.55; }
 .empty-inline { margin-top: 1rem; color: var(--muted); text-align: center; }
 
-.feed { display: grid; gap: 1.2rem; }
+.feed { display: grid; gap: 1.2rem; overflow-anchor: none; }
+.feed-card { overflow-anchor: none; }
 .card {
   background: var(--bg-2);
   border-radius: var(--radius);
