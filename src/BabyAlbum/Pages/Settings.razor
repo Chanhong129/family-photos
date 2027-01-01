@@ -144,6 +144,87 @@
             {
                 <button type="button" class="btn danger" @onclick="DeleteMember">구성원 지우기</button>
             }
+
+            <h3>이 구성원의 기기</h3>
+            <p class="hint">위치는 도시 단위의 대략적인 값입니다. 통신사 이름도 접속망 기준이라 실제와 다를 수 있어요.</p>
+            @if (_deviceNote is not null) { <p class="note">@_deviceNote</p> }
+            @if (_memberDevices is null)
+            {
+                <p class="hint">기기를 불러오는 중이에요.</p>
+            }
+            else if (_memberDevices.Devices.Count == 0)
+            {
+                <p class="hint">아직 등록된 기기가 없어요.</p>
+            }
+            else
+            {
+                <div class="member-devices">
+                    @foreach (var device in _memberDevices.Devices)
+                    {
+                        <article class="device-card">
+                            <strong>@device.Description @(device.Self ? "· 이 기기" : "")</strong>
+                            <em>처음 @LastSeen(device.FirstSeenAt) · 최근 접속 @LastSeen(device.LastSeenAt)</em>
+                            <em>세션 @device.SessionCount</em>
+                            @if (!string.IsNullOrWhiteSpace(device.Location))
+                            {
+                                <em>@device.Location</em>
+                            }
+                            else
+                            {
+                                <em>위치 기록 없음</em>
+                            }
+                            @{
+                                var otherPlaces = device.Locations
+                                    .Select(item => item.Label)
+                                    .Where(label => !string.IsNullOrWhiteSpace(label) && label != device.Location)
+                                    .Distinct()
+                                    .ToList();
+                            }
+                            @if (otherPlaces.Count > 0)
+                            {
+                                <em>다른 위치 @string.Join(", ", otherPlaces)</em>
+                            }
+                            <em>옮길 수 있는 기록 @device.MovableRecords</em>
+                            @if (_editDeviceId == device.Id)
+                            {
+                                <label>이 기기가 쓸 이름</label>
+                                <input @bind="_editDeviceName" maxlength="40" />
+                                <label class="device-move">
+                                    <input type="checkbox" @bind="_moveDeviceRecords" />
+                                    이 기기가 남긴 기록도 새 이름으로 옮기기
+                                </label>
+                                <div class="device-actions">
+                                    <button type="button" class="btn primary" @onclick="SaveDeviceName" disabled="@_deviceBusy">이름 저장</button>
+                                    <button type="button" class="btn" @onclick="CancelDeviceEdit" disabled="@_deviceBusy">취소</button>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="device-actions">
+                                    <button type="button" class="text-btn" @onclick="() => BeginDeviceEdit(device)">이 기기 이름 바꾸기</button>
+                                    <button type="button" class="text-btn" @onclick="() => LogoutDevice(device)" disabled="@_deviceBusy">이 기기 로그아웃</button>
+                                </div>
+                            }
+                        </article>
+                    }
+                </div>
+            }
+            @if (_memberDevices?.Sessions.Count > 0)
+            {
+                <h3>세션</h3>
+                <ul class="timeline plain">
+                    @foreach (var session in _memberDevices.Sessions)
+                    {
+                        var device = _memberDevices.Devices.FirstOrDefault(item => item.Id == session.DeviceId);
+                        <li>
+                            <div>
+                                <strong>@(device?.Description ?? "알 수 없는 기기") @(session.Self ? "· 이 기기" : "") @(session.Admin ? "· 관리자" : "")</strong>
+                                <p class="muted">시작 @LastSeen(session.CreatedAt) · 최근 @LastSeen(session.LastSeenAt)</p>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
         }
     }
     else
@@ -176,6 +257,12 @@
     private MemberInfo? _picked;
     private string _rename = "";
     private string _mergeInto = "";
+    private MemberDevicePage? _memberDevices;
+    private string? _editDeviceId;
+    private string _editDeviceName = "";
+    private bool _moveDeviceRecords;
+    private bool _deviceBusy;
+    private string? _deviceNote;
     private string _icon = "bear";
     private string _color = "#f8c9b8";
     private bool _avatarBusy;
@@ -236,18 +323,107 @@
         {
             var page = await Api.ListMembersAsync();
             _members = page.Items;
-            if (_picked is not null) _picked = _members.FirstOrDefault(item => item.Id == _picked.Id);
+            if (_picked is not null)
+            {
+                _picked = _members.FirstOrDefault(item => item.Id == _picked.Id);
+                if (_picked is not null) await LoadMemberDevices(_picked.Id);
+                else _memberDevices = null;
+            }
             _adminError = null;
         }
         catch (ApiException ex) { _adminError = ex.Message; }
     }
 
-    private void Pick(MemberInfo member)
+    private async Task Pick(MemberInfo member)
     {
         _picked = member;
         _rename = member.Name;
         _mergeInto = "";
+        _deviceNote = null;
+        CancelDeviceEdit();
+        await LoadMemberDevices(member.Id);
     }
+
+    private async Task LoadMemberDevices(string memberId)
+    {
+        try
+        {
+            _memberDevices = await Api.GetMemberDevicesAsync(memberId);
+        }
+        catch (ApiException ex)
+        {
+            _memberDevices = new MemberDevicePage();
+            _adminError = ex.Message;
+        }
+    }
+
+    private void BeginDeviceEdit(DeviceInfo device)
+    {
+        _editDeviceId = device.Id;
+        _editDeviceName = device.Name;
+        _moveDeviceRecords = false;
+        _deviceNote = null;
+        _adminError = null;
+    }
+
+    private void CancelDeviceEdit()
+    {
+        _editDeviceId = null;
+        _editDeviceName = "";
+        _moveDeviceRecords = false;
+    }
+
+    private async Task SaveDeviceName()
+    {
+        if (_editDeviceId is null || _deviceBusy) return;
+        var name = _editDeviceName.Trim();
+        if (name.Length == 0)
+        {
+            _adminError = "이름을 적어 주세요.";
+            return;
+        }
+        _deviceBusy = true;
+        _adminError = null;
+        try
+        {
+            var result = await Api.RenameDeviceAsync(_editDeviceId, name, _moveDeviceRecords);
+            _deviceNote = result.MovedRecords
+                ? $"{result.From.Name} 기기의 이름을 {result.Member.Name}(으)로 바꾸고, 기기 번호가 있는 기록도 옮겼어요."
+                : $"{result.From.Name} 기기의 이름을 {result.Member.Name}(으)로 바꿨어요. 예전 기록은 이름만 있어서 그대로 둡니다.";
+            CancelDeviceEdit();
+            try { await Api.GetSessionAsync(); }
+            catch (ApiException) { }
+            await LoadMembers();
+        }
+        catch (Exception ex) { _adminError = ex.Message; }
+        finally { _deviceBusy = false; }
+    }
+
+    private async Task LogoutDevice(DeviceInfo device)
+    {
+        if (_deviceBusy) return;
+        _deviceBusy = true;
+        _adminError = null;
+        try
+        {
+            var result = await Api.LogoutDeviceAsync(device.Id);
+            _deviceNote = result.Revoked == 0
+                ? "이 기기에 끊을 세션이 없었어요."
+                : "이 기기에서 로그아웃했어요.";
+            if (result.Self)
+            {
+                await JS.InvokeVoidAsync("babyAlbum.forgetSession");
+                Nav.NavigateTo("/login", forceLoad: true);
+                return;
+            }
+            await LoadMembers();
+        }
+        catch (Exception ex) { _adminError = ex.Message; }
+        finally { _deviceBusy = false; }
+    }
+
+    private static string LastSeen(string? iso) =>
+        DateTimeOffset.TryParse(iso, out var at) ? AnalyticsText.Relative(at, DateTimeOffset.UtcNow) : "기록 없음";
 
     private async Task BecomeAdmin()
     {

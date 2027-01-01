@@ -185,6 +185,7 @@ export async function uploadOne(id, apiBase, accessCode, uploaderName, batchId, 
     if (accessCode) headers["X-Family-Code"] = accessCode;
     if (sessionToken) headers["X-Session-Token"] = sessionToken;
     if (deviceId) headers["X-Device-Id"] = deviceId;
+    window.babyAlbum?.attachDeviceHints?.(headers);
     const meta = {
       uploaderName,
       memo: item.memo || "",
@@ -390,6 +391,7 @@ export async function replacePhoto(file, apiBase, photoId, accessCode, sessionTo
     if (accessCode) headers["X-Family-Code"] = accessCode;
     if (sessionToken) headers["X-Session-Token"] = sessionToken;
     if (deviceId) headers["X-Device-Id"] = deviceId;
+    window.babyAlbum?.attachDeviceHints?.(headers);
     await putBlob(apiBase, `api/photos/${photoId}/content?variant=display`, prepared.display, headers);
     await putBlob(apiBase, `api/photos/${photoId}/content?variant=thumb`, prepared.thumb, headers);
     return { ok: true, width: prepared.width, height: prepared.height };

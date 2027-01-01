@@ -3,6 +3,7 @@ const PHOTO_MAX = 15 * 1024 * 1024;
 function headers(token, device, type) {
   const result = { "X-Session-Token": token || "", "X-Device-Id": device || "" };
   if (type) result["Content-Type"] = type;
+  window.babyAlbum?.attachDeviceHints?.(result);
   return result;
 }
 

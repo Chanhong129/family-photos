@@ -1,4 +1,13 @@
-import { describeDevice, requestDeviceId, requestUserAgent } from "./device";
+import {
+  describeDevice,
+  mergeLocations,
+  requestDeviceId,
+  requestDeviceSignals,
+  requestLocation,
+  preferDescription,
+  signalsAreUseful,
+  UNKNOWN_DEVICE,
+} from "./device";
 import { codeIsValidFormat, clip, familyCode, isId, json, timingSafeEqual } from "./http";
 import type { Env } from "./types";
 
@@ -178,28 +187,110 @@ export async function rememberDevice(
 ): Promise<{ memberId: string } | null> {
   if (!isId(deviceId)) return null;
   const now = new Date().toISOString();
-  const ua = requestUserAgent(request);
-  const description = describeDevice(ua);
-  const existing = await env.DB.prepare(`SELECT member_id, user_agent, description, last_seen_at FROM devices WHERE id = ?`)
+  const signals = requestDeviceSignals(request);
+  const existing = await env.DB.prepare(
+    `SELECT member_id, user_agent, description, last_seen_at, model, platform,
+            location_label, location_at, locations
+     FROM devices WHERE id = ?`,
+  )
     .bind(deviceId)
-    .first<{ member_id: string; user_agent: string | null; description: string; last_seen_at: string }>();
+    .first<{
+      member_id: string;
+      user_agent: string | null;
+      description: string;
+      last_seen_at: string;
+      model: string | null;
+      platform: string | null;
+      location_label: string | null;
+      location_at: string | null;
+      locations: string | null;
+    }>();
+
+  const merged = {
+    userAgent: signals.userAgent || existing?.user_agent || "",
+    model: signals.model || existing?.model || "",
+    platform: signals.platform || existing?.platform || "",
+    platformVersion: signals.platformVersion,
+  };
+  const described = describeDevice(merged);
+  const description = preferDescription(described, existing?.description);
+  const location = requestLocation(request, now);
+
   if (!existing) {
+    const locations = location ? JSON.stringify([location]) : null;
     await env.DB.prepare(
-      `INSERT INTO devices (id, member_id, user_agent, description, first_seen_at, last_seen_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO devices (
+         id, member_id, user_agent, description, first_seen_at, last_seen_at,
+         model, platform, location_label, location_city, location_region, location_country, location_org, location_at, locations
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-      .bind(deviceId, memberId, ua || null, description, now, now)
+      .bind(
+        deviceId,
+        memberId,
+        merged.userAgent || null,
+        description,
+        now,
+        now,
+        merged.model || null,
+        merged.platform || null,
+        location?.label ?? null,
+        location?.city ?? null,
+        location?.region ?? null,
+        location?.country ?? null,
+        location?.org ?? null,
+        location?.at ?? null,
+        locations,
+      )
       .run();
     return { memberId };
   }
+
   const nextMember = rebind ? memberId : existing.member_id;
-  const uaChanged = !!ua && ua !== (existing.user_agent ?? "");
+  const uaChanged = !!signals.userAgent && signals.userAgent !== (existing.user_agent ?? "");
+  const modelChanged = !!signals.model && signals.model !== (existing.model ?? "");
+  const descChanged = description !== existing.description;
+  const unknown = existing.description === UNKNOWN_DEVICE || !existing.user_agent;
   const stale = !Number.isFinite(Date.parse(existing.last_seen_at)) || Date.now() - Date.parse(existing.last_seen_at) > 60_000;
-  if (rebind || uaChanged || stale) {
+  const locationStale = !existing.location_at
+    || !Number.isFinite(Date.parse(existing.location_at))
+    || Date.now() - Date.parse(existing.location_at) > 60_000;
+  const locationChanged = !!location && location.label !== (existing.location_label ?? "");
+
+  if (rebind || uaChanged || modelChanged || descChanged || stale || (unknown && signalsAreUseful(merged))) {
     await env.DB.prepare(
-      `UPDATE devices SET member_id = ?, user_agent = ?, description = ?, last_seen_at = ? WHERE id = ?`,
+      `UPDATE devices
+       SET member_id = ?, user_agent = ?, description = ?, last_seen_at = ?, model = ?, platform = ?
+       WHERE id = ?`,
     )
-      .bind(nextMember, ua || existing.user_agent, ua ? description : existing.description, stale || rebind ? now : existing.last_seen_at, deviceId)
+      .bind(
+        nextMember,
+        merged.userAgent || existing.user_agent,
+        description,
+        stale || rebind ? now : existing.last_seen_at,
+        merged.model || existing.model,
+        merged.platform || existing.platform,
+        deviceId,
+      )
+      .run();
+  }
+
+  if (location && (locationStale || locationChanged || !existing.location_label)) {
+    const locations = mergeLocations(existing.locations, location);
+    await env.DB.prepare(
+      `UPDATE devices
+       SET location_label = ?, location_city = ?, location_region = ?, location_country = ?, location_org = ?, location_at = ?, locations = ?
+       WHERE id = ?`,
+    )
+      .bind(
+        location.label,
+        location.city || null,
+        location.region || null,
+        location.country || null,
+        location.org || null,
+        now,
+        JSON.stringify(locations),
+        deviceId,
+      )
       .run();
   }
   return { memberId: nextMember };

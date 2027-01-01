@@ -142,7 +142,40 @@ public sealed class DeviceInfo
     public string Description { get; set; } = "";
     public string FirstSeenAt { get; set; } = "";
     public string LastSeenAt { get; set; } = "";
+    public string Location { get; set; } = "";
+    public List<DeviceLocationDto> Locations { get; set; } = [];
+    public int SessionCount { get; set; }
     public int MovableRecords { get; set; }
+    public bool Self { get; set; }
+}
+
+public sealed class DeviceLocationDto
+{
+    public string Label { get; set; } = "";
+    public string At { get; set; } = "";
+}
+
+public sealed class MemberDevicePage
+{
+    public MemberRef Member { get; set; } = new();
+    public List<DeviceInfo> Devices { get; set; } = [];
+    public List<MemberSessionDto> Sessions { get; set; } = [];
+}
+
+public sealed class MemberSessionDto
+{
+    public string DeviceId { get; set; } = "";
+    public bool Admin { get; set; }
+    public string CreatedAt { get; set; } = "";
+    public string LastSeenAt { get; set; } = "";
+    public bool Self { get; set; }
+}
+
+public sealed class DeviceLogoutResult
+{
+    public bool Ok { get; set; }
+    public string DeviceId { get; set; } = "";
+    public int Revoked { get; set; }
     public bool Self { get; set; }
 }
 

@@ -4,6 +4,14 @@ using BabyAlbum.Models;
 
 namespace BabyAlbum.Services;
 
+public sealed class DeviceHints
+{
+    [JsonPropertyName("ua")] public string Ua { get; set; } = "";
+    [JsonPropertyName("model")] public string Model { get; set; } = "";
+    [JsonPropertyName("platform")] public string Platform { get; set; } = "";
+    [JsonPropertyName("platformVersion")] public string PlatformVersion { get; set; } = "";
+}
+
 public sealed class BootInfo
 {
     [JsonPropertyName("theme")] public string Theme { get; set; } = "system";
@@ -27,6 +35,10 @@ public sealed class LocalSettings
     public string ChildName { get; private set; } = "딸";
     public string AppName { get; private set; } = "이솔 이야기";
     public string DeviceId { get; private set; } = "";
+    public string DeviceUa { get; private set; } = "";
+    public string DeviceModel { get; private set; } = "";
+    public string DevicePlatform { get; private set; } = "";
+    public string DevicePlatformVersion { get; private set; } = "";
     public string SessionToken { get; private set; } = "";
     public string MemberId { get; private set; } = "";
     public bool IsAdmin { get; private set; }
@@ -44,6 +56,14 @@ public sealed class LocalSettings
         IntroSeen = boot.IntroSeen;
         DeviceId = boot.Device?.Trim().ToLowerInvariant() ?? "";
         SessionToken = boot.Session?.Trim() ?? "";
+    }
+
+    public void ApplyDeviceHints(DeviceHints hints)
+    {
+        DeviceUa = hints.Ua?.Trim() ?? "";
+        DeviceModel = hints.Model?.Trim() ?? "";
+        DevicePlatform = hints.Platform?.Trim() ?? "";
+        DevicePlatformVersion = hints.PlatformVersion?.Trim() ?? "";
     }
 
     public bool CanEdit(string? ownerMemberId, string? legacyName) =>

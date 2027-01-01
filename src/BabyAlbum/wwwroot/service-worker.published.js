@@ -7,11 +7,16 @@ self.addEventListener('activate', event => event.waitUntil(onActivate(event).the
 self.addEventListener('message', event => {
     if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
-self.addEventListener('fetch', event => event.respondWith(onFetch(event)));
+self.addEventListener('fetch', event => {
+    const requestUrl = new URL(event.request.url);
+    // API 요청은 서비스 워커가 다시 보내지 않습니다. User-Agent 와 클라이언트 힌트가 빠지지 않게 합니다.
+    if (requestUrl.origin === self.origin && requestUrl.pathname.startsWith('/api/')) return;
+    event.respondWith(onFetch(event));
+});
 
 const cacheNamePrefix = 'offline-cache-';
 // icon v2: 설치된 앱이 새 아이콘을 받도록 캐시 이름을 올립니다.
-const cacheName = `${cacheNamePrefix}${self.assetsManifest.version}-v113`;
+const cacheName = `${cacheNamePrefix}${self.assetsManifest.version}-v114`;
 const offlineAssetsInclude = [ /\.dll$/, /\.pdb$/, /\.wasm/, /\.html/, /\.js$/, /\.json$/, /\.css$/, /\.woff$/, /\.png$/, /\.jpe?g$/, /\.gif$/, /\.ico$/, /\.blat$/, /\.dat$/ ];
 const offlineAssetsExclude = [ /^service-worker\.js$/ ];
 
@@ -43,7 +48,7 @@ async function onActivate(event) {
 
 async function onFetch(event) {
     const requestUrl = new URL(event.request.url);
-    // API는 서비스 워커가 가로채지 않습니다. 가족 암호와 최신 사진을 캐시에 남기면 안 됩니다.
+    // API는 아래에서 가로채지 않습니다. 가족 암호와 최신 사진을 캐시에 남기면 안 됩니다.
     if (requestUrl.origin === self.origin && requestUrl.pathname.startsWith('/api/')) {
         return fetch(event.request);
     }

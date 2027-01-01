@@ -143,6 +143,10 @@
                             <strong>@device.Description @(device.Self ? "· 이 기기" : "")</strong>
                             <em>@device.Name</em>
                             <em>처음 @LastSeen(device.FirstSeenAt) · 최근 접속 @LastSeen(device.LastSeenAt)</em>
+                            @if (!string.IsNullOrWhiteSpace(device.Location))
+                            {
+                                <em>@device.Location · 대략적인 위치</em>
+                            }
                             <em>옮길 수 있는 기록 @device.MovableRecords</em>
                             @if (_editDeviceId == device.Id)
                             {

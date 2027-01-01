@@ -210,6 +210,18 @@ public sealed class PhotoApi
         return await ReadAsync<DeviceRenameResult>(response);
     }
 
+    public async Task<MemberDevicePage> GetMemberDevicesAsync(string id)
+    {
+        var response = await _http.GetAsync($"api/admin/members/{id}");
+        return await ReadAsync<MemberDevicePage>(response);
+    }
+
+    public async Task<DeviceLogoutResult> LogoutDeviceAsync(string id)
+    {
+        var response = await _http.DeleteAsync($"api/admin/devices/{id}/sessions");
+        return await ReadAsync<DeviceLogoutResult>(response);
+    }
+
     public async Task<StorageInfo> GetStorageAsync()
     {
         var response = await _http.GetAsync("api/storage");
