@@ -11,12 +11,6 @@
 <PageTitle>앨범</PageTitle>
 
 <ViewSwitch />
-@if (_photos.Count > 0)
-{
-    <div class="grid-select-row">
-        <button type="button" class="text-btn" @onclick="BeginSelect">지우기</button>
-    </div>
-}
 <section class="@(_selecting ? "picking" : null)">
     @if (_error is not null)
     {
