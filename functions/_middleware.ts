@@ -32,5 +32,8 @@ export const onRequest: PagesFunction<Env> = async (ctx) => {
   }
 
   const response = await ctx.next();
-  return withCors(ctx.request, response);
+  const headers = new Headers(response.headers);
+  headers.set("Accept-CH", "Sec-CH-UA-Model, Sec-CH-UA-Platform, Sec-CH-UA-Platform-Version, Sec-CH-UA-Mobile");
+  headers.set("Permissions-Policy", "ch-ua-model=(self), ch-ua-platform=(self), ch-ua-platform-version=(self)");
+  return withCors(ctx.request, new Response(response.body, { status: response.status, statusText: response.statusText, headers }));
 };

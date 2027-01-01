@@ -48,6 +48,12 @@ try
 {
     var boot = await js.InvokeAsync<BootInfo>("babyAlbum.readBoot");
     settings.ApplyBoot(boot ?? new BootInfo());
+    try
+    {
+        var hints = await js.InvokeAsync<DeviceHints>("babyAlbum.deviceHints");
+        settings.ApplyDeviceHints(hints ?? new DeviceHints());
+    }
+    catch (JSException) { }
     await js.InvokeVoidAsync("babyAlbum.applyTheme", settings.Theme);
     var config = await session.GetConfigAsync();
     settings.ApplyConfig(config);

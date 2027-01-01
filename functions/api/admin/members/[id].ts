@@ -1,6 +1,81 @@
 import { memberName, requireAdmin } from "../../../_lib/access";
+import { parseLocations } from "../../../_lib/device";
 import { api, isId, json, one } from "../../../_lib/http";
 import type { Env } from "../../../_lib/types";
+
+export const onRequestGet = api(async ({ params, request, env }) => {
+  const who = await requireAdmin(env, request);
+  if (who instanceof Response) return who;
+  const id = one(params.id).toLowerCase();
+  if (!isId(id)) return json({ error: "구성원을 찾지 못했어요." }, 404);
+  const member = await env.DB.prepare(`SELECT id, name FROM members WHERE id = ?`).bind(id).first<{ id: string; name: string }>();
+  if (!member) return json({ error: "구성원을 찾지 못했어요." }, 404);
+
+  const devices = await env.DB.prepare(
+    `SELECT d.id, d.member_id, m.name, d.description, d.first_seen_at, d.last_seen_at,
+            d.location_label, d.locations,
+            (SELECT COUNT(*) FROM photos p WHERE p.device_id = d.id) AS photos,
+            (SELECT COUNT(*) FROM comments c WHERE c.device_id = d.id)
+              + (SELECT COUNT(*) FROM milestone_comments c WHERE c.device_id = d.id) AS comments,
+            (SELECT COUNT(*) FROM likes l WHERE l.device_id = d.id)
+              + (SELECT COUNT(*) FROM milestone_likes l WHERE l.device_id = d.id) AS likes,
+            (SELECT COUNT(*) FROM photo_views v WHERE v.device_id = d.id) AS views,
+            (SELECT COUNT(*) FROM sessions s WHERE s.device_label = d.id AND s.revoked = 0) AS sessions
+     FROM devices d
+     JOIN members m ON m.id = d.member_id
+     WHERE d.member_id = ?
+     ORDER BY d.last_seen_at DESC, d.id`,
+  )
+    .bind(id)
+    .all<{
+      id: string;
+      member_id: string;
+      name: string;
+      description: string;
+      first_seen_at: string;
+      last_seen_at: string;
+      location_label: string | null;
+      locations: string | null;
+      photos: number;
+      comments: number;
+      likes: number;
+      views: number;
+      sessions: number;
+    }>();
+
+  const sessions = await env.DB.prepare(
+    `SELECT device_label, is_admin, created_at, last_seen_at
+     FROM sessions
+     WHERE member_id = ? AND revoked = 0
+     ORDER BY last_seen_at DESC`,
+  )
+    .bind(id)
+    .all<{ device_label: string | null; is_admin: number; created_at: string; last_seen_at: string }>();
+
+  return json({
+    member: { id: member.id, name: member.name, self: member.id === who.id },
+    devices: (devices.results ?? []).map((row) => ({
+      id: row.id,
+      memberId: row.member_id,
+      name: row.name,
+      description: row.description,
+      firstSeenAt: row.first_seen_at,
+      lastSeenAt: row.last_seen_at,
+      location: row.location_label || "",
+      locations: parseLocations(row.locations).map((item) => ({ label: item.label, at: item.at })),
+      sessionCount: Number(row.sessions ?? 0),
+      movableRecords: Number(row.photos ?? 0) + Number(row.comments ?? 0) + Number(row.likes ?? 0) + Number(row.views ?? 0),
+      self: row.id === who.deviceId,
+    })),
+    sessions: (sessions.results ?? []).map((row) => ({
+      deviceId: row.device_label && isId(row.device_label) ? row.device_label : "",
+      admin: row.is_admin === 1,
+      createdAt: row.created_at,
+      lastSeenAt: row.last_seen_at,
+      self: !!who.deviceId && row.device_label === who.deviceId,
+    })),
+  });
+});
 
 export const onRequestPatch = api(async ({ params, request, env }) => {
   const who = await requireAdmin(env, request);

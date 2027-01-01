@@ -339,6 +339,8 @@ h2 { font-size: 1rem; margin-top: 1.6rem; }
 }
 .device-move { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; }
 .device-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.member-devices { display: grid; gap: 0.55rem; margin: 0.4rem 0 0.8rem; }
+.member-devices .device-card { background: var(--bg); }
 .drawer-foot { margin-top: auto; color: var(--muted); font-size: 0.85rem; }
 .drawer-version { color: var(--muted); font-size: 0.8rem; margin: 0.35rem 0 0; }
 .month-title { border: 0; background: transparent; font: inherit; font-size: 1.35rem; font-weight: 700; letter-spacing: -0.03em; }
@@ -718,7 +720,7 @@ section.picking { padding-bottom: 4.2rem; }
 .comment-form { display: flex; gap: 0.4rem; align-items: center; }
 .comment-form input { flex: 1; min-width: 0; }
 .comment-form .btn { width: auto; flex: none; white-space: nowrap; }
-.comment-form input, .upload input, .settings input, .login input, .queue input {
+.comment-form input, .upload input, .settings input:not([type="checkbox"]), .login input, .queue input {
   width: 100%;
   min-height: 44px;
   border-radius: 12px;

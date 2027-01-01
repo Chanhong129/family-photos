@@ -8,4 +8,6 @@
   Cache-Control: public, max-age=86400
 
 /*
+  Accept-CH: Sec-CH-UA-Model, Sec-CH-UA-Platform, Sec-CH-UA-Platform-Version, Sec-CH-UA-Mobile
+  Permissions-Policy: ch-ua-model=(self), ch-ua-platform=(self), ch-ua-platform-version=(self)
   X-Robots-Tag: noindex

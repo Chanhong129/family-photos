@@ -1,4 +1,5 @@
 window.babyAlbum = {
+  _hints: { ua: "", model: "", platform: "", platformVersion: "" },
   readBoot() {
     let device = localStorage.getItem("ba-device") || "";
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(device)) {
@@ -22,6 +23,36 @@ window.babyAlbum = {
     document.documentElement.style.colorScheme = dark ? "dark" : "light";
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", dark ? "#14110f" : "#f3ecdf");
+  },
+  async deviceHints() {
+    const ua = navigator.userAgent || "";
+    let model = "";
+    let platform = "";
+    let platformVersion = "";
+    try {
+      const data = navigator.userAgentData;
+      if (data && typeof data.getHighEntropyValues === "function") {
+        const hi = await data.getHighEntropyValues(["model", "platform", "platformVersion"]);
+        model = hi && hi.model ? String(hi.model) : "";
+        platform = hi && hi.platform ? String(hi.platform) : "";
+        platformVersion = hi && hi.platformVersion ? String(hi.platformVersion) : "";
+      } else if (data) {
+        platform = data.platform ? String(data.platform) : "";
+      }
+    } catch {
+      /* 힌트를 못 읽어도 User-Agent 로 기기를 가립니다. */
+    }
+    this._hints = { ua, model, platform, platformVersion };
+    return this._hints;
+  },
+  attachDeviceHints(headers) {
+    const target = headers || {};
+    const hints = this._hints || {};
+    if (hints.ua) target["X-Device-UA"] = hints.ua;
+    if (hints.model) target["X-Device-Model"] = hints.model;
+    if (hints.platform) target["X-Device-Platform"] = hints.platform;
+    if (hints.platformVersion) target["X-Device-Platform-Version"] = hints.platformVersion;
+    return target;
   },
   saveName(name) { localStorage.setItem("ba-name", name || ""); },
   saveSession(token) { localStorage.setItem("ba-session", token || ""); },

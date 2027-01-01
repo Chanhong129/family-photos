@@ -56,10 +56,65 @@ public class AnalyticsTextTests
     [Fact]
     public void DeviceDescriptionUsesOsBrandAndBrowser()
     {
-        Assert.Equal("Android · Samsung · Chrome", AnalyticsText.DescribeDevice(
+        Assert.Equal("Galaxy S23 · Chrome", AnalyticsText.DescribeDevice(
             "Mozilla/5.0 (Linux; Android 14; SM-S911N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"));
         Assert.Equal("iPhone · Safari", AnalyticsText.DescribeDevice(
             "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"));
         Assert.Equal("알 수 없는 기기", AnalyticsText.DescribeDevice(""));
+    }
+
+    [Theory]
+    [InlineData(
+        "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+        "SM-S918N",
+        "Android",
+        "Galaxy S23 Ultra · Chrome")]
+    [InlineData(
+        "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+        "",
+        "Android",
+        "Android · Chrome")]
+    [InlineData(
+        "Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/125.0.0.0 Mobile Safari/537.36",
+        "",
+        "",
+        "Galaxy S23 Ultra · Samsung Internet")]
+    [InlineData(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+        "",
+        "",
+        "iPhone · Safari")]
+    [InlineData(
+        "Mozilla/5.0 (Linux; Android 14; SM-S911N) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/126.0.6478.186 Mobile Safari/537.36 KAKAOTALK 10.8.2",
+        "",
+        "",
+        "Galaxy S23 · Chrome · 카카오톡")]
+    [InlineData(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "",
+        "Windows",
+        "Windows · Chrome")]
+    [InlineData(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
+        "",
+        "",
+        "Windows · Edge")]
+    [InlineData(
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15",
+        "",
+        "macOS",
+        "Mac · Safari")]
+    public void DeviceDescriptionReadsHintsAndCommonBrowsers(string ua, string model, string platform, string expected)
+    {
+        Assert.Equal(expected, AnalyticsText.DescribeDevice(ua, model, platform));
+    }
+
+    [Fact]
+    public void LocationLabelUsesKoreanCityAndCarrier()
+    {
+        Assert.Equal("서울 · KT", AnalyticsText.FormatLocation("Seoul", "Seoul", "KR", "Korea Telecom"));
+        Assert.Equal("부산 · SK브로드밴드", AnalyticsText.FormatLocation("Busan", "Busan", "KR", "SK Broadband"));
+        Assert.Equal("서울 · SKT", AnalyticsText.FormatLocation("Seoul", "", "KR", "SK Telecom"));
+        Assert.Equal("서울 · LG U+", AnalyticsText.FormatLocation("Seoul", "", "KR", "LG U+"));
     }
 }
