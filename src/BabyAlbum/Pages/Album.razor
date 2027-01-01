@@ -325,6 +325,8 @@
 
     private async Task Down(PointerEventArgs e)
     {
+        // 달을 민 뒤에는 클릭이 안 와서, 무시 표시가 다음 날짜 탭을 삼키지 않게 여기서 지웁니다.
+        if (CalendarGesture.ClearSuppressOnNewPointer) _suppressClick = false;
         _pid = e.PointerId;
         _sx = e.ClientX;
         _sy = e.ClientY;
@@ -346,8 +348,8 @@
         var dy = e.ClientY - _sy;
         if (!_locked)
         {
-            if (Math.Abs(dx) < 8 && Math.Abs(dy) < 8) return;
-            if (Math.Abs(dy) > Math.Abs(dx))
+            if (CalendarGesture.IsWithinTapSlop(dx, dy)) return;
+            if (CalendarGesture.IsVerticalScroll(dx, dy))
             {
                 _pid = -1;
                 return;
@@ -370,8 +372,8 @@
             _drag = 0;
             return;
         }
-        _suppressClick = true;
-        if (Math.Abs(dx) < Math.Max(64, _width * 0.22))
+        _suppressClick = CalendarGesture.ShouldSuppressClick(_locked);
+        if (!CalendarGesture.ShouldChangeMonth(dx, _width))
         {
             _anim = true;
             _drag = 0;
